@@ -11,6 +11,8 @@ import {
     customerOrderHistoryQuerySchema,
 } from '@ancastle/validation';
 import { formatJmdAmount } from '@/lib/management/order-form';
+import { buttonVariants } from '@/components/ui/button';
+import { receivablesPath } from '@/lib/management/receivables';
 
 export const metadata: Metadata = {
     title: 'Customer details | Ancastle Farms',
@@ -83,6 +85,39 @@ export default function CustomerPage({
                                 Type: {data.type === 'BUSINESS' ? 'Business' : 'Individual'}
                             </span>
                         </div>
+
+                        {(current.permissions.includes('receivable:read') ||
+                            current.permissions.includes('statement:read')) && (
+                            <nav
+                                aria-label="Customer account pages"
+                                className="mt-4 flex flex-wrap gap-2"
+                            >
+                                {current.permissions.includes('receivable:read') && (
+                                    <Link
+                                        prefetch={false}
+                                        className={buttonVariants({ variant: 'outline' })}
+                                        href={applicationHref(
+                                            receivablesPath + '/' + data.id,
+                                            current.organization.id,
+                                        )}
+                                    >
+                                        Customer receivables
+                                    </Link>
+                                )}
+                                {current.permissions.includes('statement:read') && (
+                                    <Link
+                                        prefetch={false}
+                                        className={buttonVariants({ variant: 'outline' })}
+                                        href={applicationHref(
+                                            receivablesPath + '/' + data.id + '/statement',
+                                            current.organization.id,
+                                        )}
+                                    >
+                                        View statement
+                                    </Link>
+                                )}
+                            </nav>
+                        )}
 
                         {canEdit ? (
                             <CustomerForm

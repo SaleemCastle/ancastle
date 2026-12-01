@@ -1,4 +1,4 @@
-const JMD_AMOUNT = /^(-?)(0|[1-9]\d{0,31})\.(\d{2})$/;
+const JMD_AMOUNT = /^(-?)(0|[1-9]\d*)\.(\d{2})$/;
 
 export function formatJmdAmount(amount: string): string {
     const match = JMD_AMOUNT.exec(amount);
@@ -26,5 +26,20 @@ export function formatJamaicaInstant(value: string): string {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
+    }).format(new Date(value));
+}
+
+export function formatJamaicaTimestamp(value: string): string {
+    return new Intl.DateTimeFormat('en-JM', {
+        timeZone: 'America/Jamaica',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        fractionalSecondDigits: 3,
+        hourCycle: 'h23',
+        timeZoneName: 'shortOffset',
     }).format(new Date(value));
 }

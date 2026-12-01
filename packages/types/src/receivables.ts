@@ -64,6 +64,8 @@ export interface ReceivableSummary {
     totalOutstanding: string;
     totalOverdue: string;
     totalSettled: string;
+    unappliedVerifiedCash: string;
+    aging: ReceivableAging;
 }
 
 export interface ReceivableSummaryResponse {
