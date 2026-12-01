@@ -15,6 +15,7 @@ interface Props {
     searchParams: Promise<ApplicationSearch>;
     activePath: string;
     title: string;
+    loading?: ReactNode;
     render: (context: ManagementContext, search: ApplicationSearch) => Promise<ReactNode>;
 }
 
@@ -88,9 +89,11 @@ export function ManagementPage(props: Props) {
     return (
         <Suspense
             fallback={
-                <p className="p-6" role="status">
-                    Loading {props.title.toLowerCase()}…
-                </p>
+                props.loading ?? (
+                    <p className="p-6" role="status">
+                        Loading {props.title.toLowerCase()}…
+                    </p>
+                )
             }
         >
             <Content {...props} />

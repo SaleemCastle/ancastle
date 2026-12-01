@@ -50,6 +50,7 @@ type CustomerBalanceRow = {
   over90: string;
   unappliedCash: string;
 };
+type CustomerBalancePageRow = CustomerBalanceRow & { totalItems: bigint };
 
 type LedgerTotals = { opening: string; closing: string; totalItems: number };
 type LedgerRow = {
@@ -160,41 +161,84 @@ export class ReceivablesService {
   ): Promise<ReceivableSummaryResponse> {
     await this.authorize(context, Permission.RECEIVABLE_READ);
     const asOfDate = requestedDate ?? jamaicaDate(new Date());
-    const rows = await this.prisma.$queryRaw<
-      {
-        invoiced: string | null;
-        outstanding: string | null;
-        overdue: string | null;
-        settled: string | null;
-      }[]
-    >`
+    return this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<
+          {
+            invoiced: string | null;
+            outstanding: string | null;
+            overdue: string | null;
+            settled: string | null;
+            current: string | null;
+            days1To30: string | null;
+            days31To60: string | null;
+            days61To90: string | null;
+            over90: string | null;
+            unappliedCash: string | null;
+          }[]
+        >`
       WITH active_allocations AS (
         SELECT pa."organizationId", pa."invoiceId", SUM(pa."amount") AS amount
         FROM "payment_allocations" pa
         WHERE pa."organizationId" = ${context.organizationId}::uuid
           AND NOT EXISTS (SELECT 1 FROM "payment_allocation_reversals" r WHERE r."organizationId" = pa."organizationId" AND r."paymentId" = pa."paymentId" AND r."allocationId" = pa."id")
         GROUP BY pa."organizationId", pa."invoiceId"
+      ), cash_allocations AS (
+        SELECT pa."organizationId", pa."paymentId",
+          SUM(pa."amount") - COALESCE(SUM(pr."amount"), 0) AS amount
+        FROM "payment_allocations" pa
+        LEFT JOIN "payment_allocation_reversals" pr
+          ON pr."organizationId" = pa."organizationId"
+          AND pr."paymentId" = pa."paymentId"
+          AND pr."allocationId" = pa."id"
+        WHERE pa."organizationId" = ${context.organizationId}::uuid
+        GROUP BY pa."organizationId", pa."paymentId"
       ), balances AS (
-        SELECT i."grossAmount" AS gross, i."grossAmount" - COALESCE(a.amount, 0) AS outstanding, i."dueAt"
+        SELECT i."grossAmount" AS gross, i."grossAmount" - COALESCE(a.amount, 0) AS outstanding, i."dueAt",
+          GREATEST(0, (${asOfDate}::date - i."dueAt"))::int AS days
         FROM "invoices" i LEFT JOIN active_allocations a ON a."organizationId" = i."organizationId" AND a."invoiceId" = i."id"
         WHERE i."organizationId" = ${context.organizationId}::uuid AND i."status" = 'ISSUED'
+      ), cash AS (
+        SELECT COALESCE(SUM(p."amount" - COALESCE(a.amount, 0)), 0) AS amount
+        FROM "payments" p
+        LEFT JOIN cash_allocations a ON a."organizationId" = p."organizationId" AND a."paymentId" = p."id"
+        WHERE p."organizationId" = ${context.organizationId}::uuid
+          AND EXISTS (SELECT 1 FROM "payment_lifecycle_events" verified WHERE verified."organizationId" = p."organizationId" AND verified."paymentId" = p."id" AND verified.type = 'VERIFIED')
+          AND NOT EXISTS (SELECT 1 FROM "payment_lifecycle_events" reversed WHERE reversed."organizationId" = p."organizationId" AND reversed."paymentId" = p."id" AND reversed.type = 'REVERSED')
       ) SELECT COALESCE(SUM(gross), 0)::text AS invoiced,
         COALESCE(SUM(outstanding), 0)::text AS outstanding,
-        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND "dueAt" < ${asOfDate}::date), 0)::text AS overdue,
-        COALESCE(SUM(gross) FILTER (WHERE outstanding = 0), 0)::text AS settled
+        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND days > 0), 0)::text AS overdue,
+        COALESCE(SUM(gross) FILTER (WHERE outstanding = 0), 0)::text AS settled,
+        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND days = 0), 0)::text AS current,
+        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND days BETWEEN 1 AND 30), 0)::text AS "days1To30",
+        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND days BETWEEN 31 AND 60), 0)::text AS "days31To60",
+        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND days BETWEEN 61 AND 90), 0)::text AS "days61To90",
+        COALESCE(SUM(outstanding) FILTER (WHERE outstanding > 0 AND days > 90), 0)::text AS over90,
+        (SELECT amount::text FROM cash) AS "unappliedCash"
         FROM balances
     `;
-    const row = rows[0];
-    return {
-      data: {
-        currency: 'JMD',
-        asOfDate,
-        totalInvoiced: money(cents(row?.invoiced ?? '0.00')),
-        totalOutstanding: money(cents(row?.outstanding ?? '0.00')),
-        totalOverdue: money(cents(row?.overdue ?? '0.00')),
-        totalSettled: money(cents(row?.settled ?? '0.00')),
+        const row = rows[0];
+        return {
+          data: {
+            currency: 'JMD',
+            asOfDate,
+            totalInvoiced: money(cents(row?.invoiced ?? '0.00')),
+            totalOutstanding: money(cents(row?.outstanding ?? '0.00')),
+            totalOverdue: money(cents(row?.overdue ?? '0.00')),
+            totalSettled: money(cents(row?.settled ?? '0.00')),
+            unappliedVerifiedCash: money(cents(row?.unappliedCash ?? '0.00')),
+            aging: {
+              current: money(cents(row?.current ?? '0.00')),
+              days1To30: money(cents(row?.days1To30 ?? '0.00')),
+              days31To60: money(cents(row?.days31To60 ?? '0.00')),
+              days61To90: money(cents(row?.days61To90 ?? '0.00')),
+              over90: money(cents(row?.over90 ?? '0.00')),
+            },
+          },
+        };
       },
-    };
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   async listInvoices(
@@ -325,9 +369,10 @@ export class ReceivablesService {
     await this.authorize(context, Permission.RECEIVABLE_READ);
     const asOfDate = query.asOfDate ?? jamaicaDate(new Date());
     const search = query.search?.trim() || null;
+    const outstandingOnly = query.outstandingOnly ?? false;
     return this.prisma.$transaction(
       async (tx) => {
-        const rows = await tx.$queryRaw<CustomerBalanceRow[]>`
+        const aggregation = Prisma.sql`
         WITH active_allocations AS (
           SELECT pa."organizationId", pa."invoiceId", SUM(pa."amount") AS amount
           FROM "payment_allocations" pa
@@ -352,7 +397,7 @@ export class ReceivablesService {
           ) a ON TRUE
           WHERE p."organizationId" = ${context.organizationId}::uuid AND reversed.id IS NULL
           GROUP BY p."customerId"
-        )
+        ), customer_balances AS (
         SELECT c.id AS "customerId", c.code AS "customerCode", c.name AS "customerName",
           COUNT(i."customerId")::int AS "invoiceCount",
           COUNT(i."customerId") FILTER (WHERE i.outstanding > 0 AND i.days > 0)::int AS "overdueInvoiceCount",
@@ -369,28 +414,28 @@ export class ReceivablesService {
         WHERE c."organizationId" = ${context.organizationId}::uuid
           AND (${search}::text IS NULL OR c.code ILIKE '%' || ${search}::text || '%' OR c.name ILIKE '%' || ${search}::text || '%')
         GROUP BY c.id, c.code, c.name, cash.amount
-        ORDER BY c.name ASC, c.id ASC
-        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+        )
       `;
-        const count = await tx.customer.count({
-          where: {
-            organizationId: context.organizationId,
-            ...(search
-              ? {
-                  OR: [
-                    {
-                      code: { contains: search, mode: 'insensitive' as const },
-                    },
-                    {
-                      name: { contains: search, mode: 'insensitive' as const },
-                    },
-                  ],
-                }
-              : {}),
-          },
-        });
+        const rows = await tx.$queryRaw<CustomerBalancePageRow[]>(Prisma.sql`
+          ${aggregation}, eligible_customers AS (
+            SELECT * FROM customer_balances
+            WHERE (${outstandingOnly}::boolean = false OR "totalOutstanding"::numeric > 0)
+          ), totals AS (
+            SELECT COUNT(*)::bigint AS "totalItems" FROM eligible_customers
+          ), page AS (
+            SELECT * FROM eligible_customers
+            ORDER BY "customerName" ASC, "customerId" ASC
+            LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+          )
+          SELECT page.*, totals."totalItems"
+          FROM totals LEFT JOIN page ON TRUE
+          ORDER BY page."customerName" ASC NULLS LAST, page."customerId" ASC NULLS LAST
+        `);
+        const count = Number(rows[0]?.totalItems ?? 0n);
         return {
-          data: rows.map((row) => this.projectCustomer(row)),
+          data: rows
+            .filter((row) => row.customerId !== null)
+            .map((row) => this.projectCustomer(row)),
           meta: {
             page: query.page,
             pageSize: query.pageSize,

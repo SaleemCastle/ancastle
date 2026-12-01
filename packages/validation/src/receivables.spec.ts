@@ -4,6 +4,7 @@ import {
     receivableCustomerQuerySchema,
     statementQuerySchema,
     receivableInvoiceListResponseSchema,
+    receivableSummarySchema,
     customerStatementResponseSchema,
 } from './receivables.js';
 
@@ -33,6 +34,12 @@ describe('receivables contracts', () => {
             false,
         );
         expect(receivableCustomerQuerySchema.safeParse({ search: '  ' }).success).toBe(false);
+        expect(
+            receivableCustomerQuerySchema.parse({ outstandingOnly: 'true', page: '3' }),
+        ).toMatchObject({ outstandingOnly: true, page: 3 });
+        expect(receivableCustomerQuerySchema.safeParse({ outstandingOnly: 'yes' }).success).toBe(
+            false,
+        );
     });
 
     it('requires ordered inclusive Jamaica calendar statement dates and an offset-aware cutoff', () => {
@@ -103,5 +110,25 @@ describe('receivables contracts', () => {
             }).success,
         ).toBe(true);
         expect(receivableInvoiceQuerySchema.safeParse({ amount: 1 }).success).toBe(false);
+        expect(
+            receivableSummarySchema.parse({
+                data: {
+                    currency: 'JMD',
+                    asOfDate: '2026-11-30',
+                    totalInvoiced: '199999999999999999999999999999999.98',
+                    totalOutstanding: '199999999999999999999999999999999.98',
+                    totalOverdue: '199999999999999999999999999999999.98',
+                    totalSettled: '0.00',
+                    unappliedVerifiedCash: '0.00',
+                    aging: {
+                        current: '0.00',
+                        days1To30: '0.00',
+                        days31To60: '0.00',
+                        days61To90: '0.00',
+                        over90: '199999999999999999999999999999999.98',
+                    },
+                },
+            }).data.totalOutstanding,
+        ).toBe('199999999999999999999999999999999.98');
     });
 });

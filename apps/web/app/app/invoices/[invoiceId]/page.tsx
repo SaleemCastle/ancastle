@@ -11,6 +11,7 @@ import { ManagementPage } from '@/components/management/page';
 import { applicationHref, type ApplicationSearch } from '@/lib/application/selection';
 import { ManagementApiError, managementApi } from '@/lib/management/api';
 import { formatJamaicaDate, formatJamaicaInstant, formatJmdAmount } from '@/lib/management/finance';
+import { receivablesPath } from '@/lib/management/receivables';
 
 export const metadata: Metadata = { title: 'Invoice details | Ancastle Farms' };
 const invoiceIdSchema = z.uuid();
@@ -131,6 +132,18 @@ export default function InvoiceDetailsPage({
                                         These values are the immutable billing details captured when
                                         the invoice was issued.
                                     </p>
+                                    {hasReceivables && (
+                                        <Link
+                                            prefetch={false}
+                                            className="mt-3 inline-block text-sm underline"
+                                            href={applicationHref(
+                                                receivablesPath + '/' + invoice.customerId,
+                                                current.organization.id,
+                                            )}
+                                        >
+                                            Customer receivables
+                                        </Link>
+                                    )}
                                 </section>
                                 <section className="rounded-2xl border bg-card p-5">
                                     <h2 className="font-semibold">Invoice terms</h2>

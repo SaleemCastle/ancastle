@@ -12,6 +12,7 @@ import {
     Bird,
     ShoppingCart,
     ReceiptText,
+    ChartNoAxesColumn,
 } from 'lucide-react';
 import type { ApplicationOrganization } from '@ancastle/types';
 import { LogoutForm } from '@/components/logout-form';
@@ -274,6 +275,19 @@ export function ApplicationShell({
                             >
                                 <ReceiptText className="size-4" aria-hidden="true" />
                                 Payments
+                            </Link>
+                        )}
+                        {current?.permissions.includes('receivable:read') && (
+                            <Link
+                                prefetch={false}
+                                aria-current={
+                                    activePath === '/app/receivables' ? 'page' : undefined
+                                }
+                                href={applicationHref('/app/receivables', current.organization.id)}
+                                className={navigationClass('/app/receivables')}
+                            >
+                                <ChartNoAxesColumn className="size-4" aria-hidden="true" />
+                                Receivables
                             </Link>
                         )}
                         {current?.permissions.includes('customer:read') && (

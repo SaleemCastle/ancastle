@@ -27,7 +27,11 @@ export const receivableInvoiceQuerySchema = paginationQuerySchema
     .strict();
 
 export const receivableCustomerQuerySchema = paginationQuerySchema
-    .extend({ search: z.string().trim().min(1).max(120).optional(), asOfDate: date.optional() })
+    .extend({
+        search: z.string().trim().min(1).max(120).optional(),
+        asOfDate: date.optional(),
+        outstandingOnly: queryBoolean.optional(),
+    })
     .strict();
 
 export const receivableAsOfQuerySchema = z.object({ asOfDate: date.optional() }).strict();
@@ -60,6 +64,16 @@ export const receivableSummarySchema = z
                 totalOutstanding: money,
                 totalOverdue: money,
                 totalSettled: money,
+                unappliedVerifiedCash: money,
+                aging: z
+                    .object({
+                        current: money,
+                        days1To30: money,
+                        days31To60: money,
+                        days61To90: money,
+                        over90: money,
+                    })
+                    .strict(),
             })
             .strict(),
     })

@@ -327,6 +327,22 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         createdAt: '2026-11-13T15:00:00.000Z',
       });
       await addPayment('UNAPPLIED-1', '45.00', '2026-11-14T15:00:00.000Z');
+      const cashOnlyCustomer = await database.prisma.customer.create({
+        data: {
+          organizationId: org.id,
+          code: 'C-CASH-ONLY',
+          name: 'Cash Only Customer',
+          type: 'BUSINESS',
+        },
+      });
+      await addPayment(
+        'UNAPPLIED-CASH-ONLY',
+        '19.00',
+        '2026-11-15T15:00:00.000Z',
+        undefined,
+        undefined,
+        cashOnlyCustomer.id,
+      );
 
       const balances = await service.listInvoices(context, {
         page: 1,
@@ -373,6 +389,10 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
       expect(summary.data.totalInvoiced).toMatch(/^\d+\.\d{2}$/);
       expect(summary.data.totalOutstanding).toMatch(/^\d+\.\d{2}$/);
       expect(summary.data.totalOverdue).toMatch(/^\d+\.\d{2}$/);
+      expect(summary.data.unappliedVerifiedCash).toBe('64.00');
+      expect(
+        BigInt(summary.data.totalOutstanding.replace('.', '')),
+      ).toBeGreaterThan(BigInt('9999999999999999999999999999999999'));
       const paymentDetails = await new PaymentsService(
         database.prisma,
         new AuthorizationService(),
@@ -405,6 +425,100 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         days61To90: '2.00',
         over90: '1.00',
       });
+      const customerPage = await service.listCustomers(context, {
+        page: 1,
+        pageSize: 100,
+        asOfDate: '2026-11-30',
+      });
+      const sumCents = (values: string[]) =>
+        values.reduce((sum, value) => sum + BigInt(value.replace('.', '')), 0n);
+      expect(
+        sumCents(
+          customerPage.data.map((row) => row.totalOutstanding),
+        ).toString(),
+      ).toBe(summary.data.totalOutstanding.replace('.', ''));
+      const organizationAging = {
+        current: sumCents(customerPage.data.map((row) => row.aging.current)),
+        days1To30: sumCents(
+          customerPage.data.map((row) => row.aging.days1To30),
+        ),
+        days31To60: sumCents(
+          customerPage.data.map((row) => row.aging.days31To60),
+        ),
+        days61To90: sumCents(
+          customerPage.data.map((row) => row.aging.days61To90),
+        ),
+        over90: sumCents(customerPage.data.map((row) => row.aging.over90)),
+      };
+      expect(organizationAging).toEqual({
+        current: BigInt(summary.data.aging.current.replace('.', '')),
+        days1To30: BigInt(summary.data.aging.days1To30.replace('.', '')),
+        days31To60: BigInt(summary.data.aging.days31To60.replace('.', '')),
+        days61To90: BigInt(summary.data.aging.days61To90.replace('.', '')),
+        over90: BigInt(summary.data.aging.over90.replace('.', '')),
+      });
+      expect(
+        sumCents([
+          summary.data.aging.days1To30,
+          summary.data.aging.days31To60,
+          summary.data.aging.days61To90,
+          summary.data.aging.over90,
+        ]).toString(),
+      ).toBe(summary.data.totalOverdue.replace('.', ''));
+      expect(
+        customerPage.data.find((row) => row.customerId === cashOnlyCustomer.id),
+      ).toMatchObject({
+        totalOutstanding: '0.00',
+        unappliedCash: '19.00',
+      });
+      const defaultCashOnlySearch = await service.listCustomers(context, {
+        page: 1,
+        pageSize: 20,
+        search: 'C-CASH-ONLY',
+        asOfDate: '2026-11-30',
+      });
+      expect(defaultCashOnlySearch.meta.totalItems).toBe(1);
+      const filteredCustomers = await service.listCustomers(context, {
+        page: 1,
+        pageSize: 1,
+        outstandingOnly: true,
+        search: 'CASH',
+        asOfDate: '2026-11-30',
+      });
+      expect(filteredCustomers.data).toEqual([]);
+      expect(filteredCustomers.meta).toMatchObject({
+        totalItems: 0,
+        totalPages: 0,
+      });
+      const filteredPage = await service.listCustomers(context, {
+        page: 1,
+        pageSize: 1,
+        outstandingOnly: true,
+        search: 'Customer',
+        asOfDate: '2026-11-30',
+      });
+      expect(filteredPage.meta.totalItems).toBeGreaterThan(0);
+      expect(
+        filteredPage.data.every(
+          (row) => BigInt(row.totalOutstanding.replace('.', '')) > 0n,
+        ),
+      ).toBe(true);
+      const filteredPageTwo = await service.listCustomers(context, {
+        page: 2,
+        pageSize: 1,
+        outstandingOnly: true,
+        search: 'Customer',
+        asOfDate: '2026-11-30',
+      });
+      expect(filteredPage.meta.totalPages).toBe(filteredPage.meta.totalItems);
+      expect(filteredPageTwo.meta).toMatchObject({
+        totalItems: filteredPage.meta.totalItems,
+        totalPages: filteredPage.meta.totalPages,
+        page: 2,
+      });
+      expect(filteredPageTwo.data[0]?.customerId).not.toBe(
+        filteredPage.data[0]?.customerId,
+      );
       const customers = await service.listCustomers(context, {
         page: 1,
         pageSize: 100,
@@ -654,6 +768,29 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
           createdAt: '2026-11-25T15:00:00.000Z',
         }),
       ]);
+      const concurrentSummaryReads = [
+        service.summary(context, '2026-11-30'),
+        service.summary(context, '2026-11-30'),
+      ];
+      await Promise.all([
+        ...concurrentSummaryReads,
+        addPayment('CONCURRENT-SUMMARY', '1.00', '2026-11-26T15:00:00.000Z'),
+      ]);
+      for (const snapshot of await Promise.all(concurrentSummaryReads)) {
+        const buckets = [
+          snapshot.data.aging.current,
+          snapshot.data.aging.days1To30,
+          snapshot.data.aging.days31To60,
+          snapshot.data.aging.days61To90,
+          snapshot.data.aging.over90,
+        ];
+        expect(sumCents(buckets)).toBe(
+          BigInt(snapshot.data.totalOutstanding.replace('.', '')),
+        );
+        expect(sumCents(buckets.slice(1)).toString()).toBe(
+          snapshot.data.totalOverdue.replace('.', ''),
+        );
+      }
       for (const snapshotPromise of concurrentReads) {
         const snapshot = await snapshotPromise;
         const signedEntries = snapshot.data.entries.reduce(
@@ -688,6 +825,31 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
 
       const otherOrg = await database.prisma.organization.create({
         data: { name: 'Other', slug: `other-${randomUUID()}` },
+      });
+      const otherMembership =
+        await database.prisma.organizationMembership.create({
+          data: { organizationId: otherOrg.id, userId: user.id, role: 'ADMIN' },
+        });
+      const emptySummary = await service.summary(
+        new OrganizationContext(
+          otherOrg.id,
+          otherMembership.id,
+          user.id,
+          'ADMIN',
+        ),
+        '2026-11-30',
+      );
+      expect(emptySummary.data).toMatchObject({
+        totalOutstanding: '0.00',
+        totalOverdue: '0.00',
+        unappliedVerifiedCash: '0.00',
+        aging: {
+          current: '0.00',
+          days1To30: '0.00',
+          days31To60: '0.00',
+          days61To90: '0.00',
+          over90: '0.00',
+        },
       });
       const otherCustomer = await database.prisma.customer.create({
         data: {
