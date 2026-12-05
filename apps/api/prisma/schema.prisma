@@ -33,6 +33,39 @@ enum InventoryCategory {
   OTHER
 }
 
+enum ExpenseAttribution {
+  FARM
+  SHARED_UNALLOCATED
+}
+
+enum ExpenseStatus {
+  DRAFT
+  POSTED
+  VOIDED
+}
+
+enum ExpenseLifecycleEventType {
+  POSTED
+  VOIDED
+}
+
+enum ExpensePaymentEventType {
+  RECORDED
+  REVERSED
+}
+
+enum ExpenseCommandOperation {
+  CREATE_CATEGORY
+  UPDATE_CATEGORY
+  ARCHIVE_CATEGORY
+  CREATE_EXPENSE
+  UPDATE_DRAFT_EXPENSE
+  POST_EXPENSE
+  VOID_EXPENSE
+  RECORD_EXPENSE_PAYMENT
+  REVERSE_EXPENSE_PAYMENT
+}
+
 model Organization {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
@@ -70,6 +103,12 @@ model Organization {
   paymentAllocations         PaymentAllocation[]
   paymentAllocationReversals PaymentAllocationReversal[]
   paymentCommands            PaymentCommandReceipt[]
+  expenseCategories          ExpenseCategory[]
+  expenses                   Expense[]
+  expenseLifecycleEvents     ExpenseLifecycleEvent[]
+  expensePaymentEvents       ExpensePaymentEvent[]
+  expenseSourceReferences    ExpenseSourceReference[]
+  expenseCommandReceipts     ExpenseCommandReceipt[]
 
   @@map("organizations")
 }
@@ -97,6 +136,7 @@ model Farm {
   fulfilmentLines       FulfilmentLine[]
   flockSaleDepletions   FlockSaleDepletion[]
   fulfilmentCommands    FulfilmentCommand[]
+  expenses              Expense[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -165,6 +205,10 @@ model OrganizationMembership {
   paymentAllocations         PaymentAllocation[]         @relation("PaymentAllocationActor")
   paymentAllocationReversals PaymentAllocationReversal[] @relation("PaymentAllocationReversalActor")
   paymentCommands            PaymentCommandReceipt[]     @relation("PaymentCommandActor")
+  recordedExpenses           Expense[]                   @relation("ExpenseRecorder")
+  expenseLifecycleEvents     ExpenseLifecycleEvent[]     @relation("ExpenseEventActor")
+  expensePaymentEvents       ExpensePaymentEvent[]       @relation("ExpensePaymentEventActor")
+  expenseCommandReceipts     ExpenseCommandReceipt[]     @relation("ExpenseCommandActor")
 
   @@unique([organizationId, id])
   @@unique([organizationId, userId])
@@ -257,7 +301,9 @@ model Supplier {
   updatedAt DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  expenses     Expense[]
 
+  @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId])
   @@index([organizationId, isActive])
@@ -312,8 +358,9 @@ model InventoryMovement {
   inventoryItem InventoryItem @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   actorUser     User          @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  feedUsages      FeedUsage[]
-  fulfilmentLines FulfilmentLine[]
+  feedUsages              FeedUsage[]
+  fulfilmentLines         FulfilmentLine[]
+  expenseSourceReferences ExpenseSourceReference[]
 
   @@unique([organizationId, farmId, inventoryItemId, id])
   @@index([organizationId, farmId, inventoryItemId, occurredAt])
@@ -321,6 +368,151 @@ model InventoryMovement {
   @@index([actorUserId])
   @@index([organizationId, occurredAt])
   @@map("inventory_movements")
+}
+
+model ExpenseCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String   @db.VarChar(120)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expenses     Expense[]
+  commands     ExpenseCommandReceipt[] @relation("ExpenseCategoryCommandTarget")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive, name])
+  @@map("expense_categories")
+}
+
+// No payment balance is stored here. JMD cost and payment status are derived
+// from the immutable expense and payment event history.
+model Expense {
+  id                     String             @id @default(uuid()) @db.Uuid
+  organizationId         String             @db.Uuid
+  farmId                 String?            @db.Uuid
+  categoryId             String             @db.Uuid
+  supplierId             String?            @db.Uuid
+  recordedByMembershipId String             @db.Uuid
+  attribution            ExpenseAttribution
+  status                 ExpenseStatus      @default(DRAFT)
+  occurredOn             DateTime           @db.Date
+  amount                 Decimal            @db.Decimal(34, 2)
+  description            String             @db.VarChar(2000)
+  reference              String?            @db.VarChar(200)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm             Farm?                    @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  category         ExpenseCategory          @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  supplier         Supplier?                @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  recordedBy       OrganizationMembership   @relation("ExpenseRecorder", fields: [organizationId, recordedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  events           ExpenseLifecycleEvent[]
+  paymentEvents    ExpensePaymentEvent[]
+  sourceReferences ExpenseSourceReference[]
+  commands         ExpenseCommandReceipt[]  @relation("ExpenseCommandTarget")
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status, occurredOn, id])
+  @@index([organizationId, categoryId, occurredOn, id])
+  @@index([organizationId, farmId, occurredOn, id])
+  @@index([organizationId, attribution, occurredOn, id])
+  @@index([organizationId, supplierId, occurredOn, id])
+  @@map("expenses")
+}
+
+model ExpenseLifecycleEvent {
+  id                String                    @id @default(uuid()) @db.Uuid
+  organizationId    String                    @db.Uuid
+  expenseId         String                    @db.Uuid
+  actorMembershipId String                    @db.Uuid
+  type              ExpenseLifecycleEventType
+  reason            String?                   @db.VarChar(500)
+  createdAt         DateTime                  @default(now())
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expense      Expense                @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actor        OrganizationMembership @relation("ExpenseEventActor", fields: [organizationId, actorMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, expenseId, id])
+  @@unique([organizationId, expenseId, type])
+  @@index([organizationId, expenseId, createdAt, id])
+  @@map("expense_lifecycle_events")
+}
+
+model ExpensePaymentEvent {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organizationId    String                  @db.Uuid
+  expenseId         String                  @db.Uuid
+  actorMembershipId String                  @db.Uuid
+  type              ExpensePaymentEventType
+  amount            Decimal?                @db.Decimal(34, 2)
+  paymentDate       DateTime?               @db.Date
+  method            String?                 @db.VarChar(80)
+  evidenceReference String?                 @db.VarChar(200)
+  reversesEventId   String?                 @db.Uuid
+  reason            String?                 @db.VarChar(500)
+  createdAt         DateTime                @default(now())
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expense       Expense                @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actor         OrganizationMembership @relation("ExpensePaymentEventActor", fields: [organizationId, actorMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversesEvent ExpensePaymentEvent?   @relation("ExpensePaymentReversal", fields: [organizationId, expenseId, reversesEventId], references: [organizationId, expenseId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversals     ExpensePaymentEvent[]  @relation("ExpensePaymentReversal")
+
+  @@unique([organizationId, expenseId, id])
+  @@unique([organizationId, expenseId, reversesEventId])
+  @@index([organizationId, expenseId, paymentDate, createdAt, id])
+  @@map("expense_payment_events")
+}
+
+// The source join is unique per receipt event, even when many receipt rows
+// describe a single supplier purchase expense.
+model ExpenseSourceReference {
+  organizationId      String   @db.Uuid
+  expenseId           String   @db.Uuid
+  sourceFarmId        String   @db.Uuid
+  inventoryItemId     String   @db.Uuid
+  inventoryMovementId String   @db.Uuid
+  createdAt           DateTime @default(now())
+
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expense           Expense           @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  inventoryMovement InventoryMovement @relation(fields: [organizationId, sourceFarmId, inventoryItemId, inventoryMovementId], references: [organizationId, farmId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([organizationId, expenseId, inventoryMovementId])
+  @@unique([organizationId, inventoryMovementId])
+  @@index([organizationId, expenseId])
+  @@map("expense_source_references")
+}
+
+// A single organization-wide key space prevents key reuse across expense and
+// category commands. The receipt stores only the resource needed to replay the
+// command result; request fingerprints are validated by the command service.
+model ExpenseCommandReceipt {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organizationId    String                  @db.Uuid
+  key               String                  @db.Uuid
+  operation         ExpenseCommandOperation
+  requestHash       String                  @db.VarChar(64)
+  expenseId         String?                 @db.Uuid
+  expenseCategoryId String?                 @db.Uuid
+  actorMembershipId String                  @db.Uuid
+  createdAt         DateTime                @default(now())
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expense      Expense?               @relation("ExpenseCommandTarget", fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  category     ExpenseCategory?       @relation("ExpenseCategoryCommandTarget", fields: [organizationId, expenseCategoryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actor        OrganizationMembership @relation("ExpenseCommandActor", fields: [organizationId, actorMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, key])
+  @@index([organizationId, expenseId, createdAt])
+  @@index([organizationId, expenseCategoryId, createdAt])
+  @@map("expense_command_receipts")
 }
 
 enum InventoryMovementReason {
