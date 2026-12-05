@@ -113,18 +113,18 @@ describe('M6-11 migration safety (isolated PostgreSQL)', () => {
         data: { name: 'NaN legacy fixture', slug: `nan-${Date.now()}` },
       });
       const [customer] = await database.prisma.$queryRaw<{ id: string }[]>`
-        INSERT INTO customers (id, "organizationId", code, name, type)
-        VALUES (gen_random_uuid(), ${organization.id}::uuid, 'NAN', 'NaN fixture', 'BUSINESS')
+        INSERT INTO customers (id, "organizationId", code, name, type, "updatedAt")
+        VALUES (gen_random_uuid(), ${organization.id}::uuid, 'NAN', 'NaN fixture', 'BUSINESS', CURRENT_TIMESTAMP)
         RETURNING id
       `;
       const [user] = await database.prisma.$queryRaw<{ id: string }[]>`
-        INSERT INTO users (id, email, "passwordHash")
-        VALUES (gen_random_uuid(), ${`nan-${Date.now()}@example.com`}, 'unused')
+        INSERT INTO users (id, email, "passwordHash", "updatedAt")
+        VALUES (gen_random_uuid(), ${`nan-${Date.now()}@example.com`}, 'unused', CURRENT_TIMESTAMP)
         RETURNING id
       `;
       const [membership] = await database.prisma.$queryRaw<{ id: string }[]>`
-        INSERT INTO organization_memberships (id, "organizationId", "userId", role)
-        VALUES (gen_random_uuid(), ${organization.id}::uuid, ${user!.id}::uuid, 'ADMIN')
+        INSERT INTO organization_memberships (id, "organizationId", "userId", role, "updatedAt")
+        VALUES (gen_random_uuid(), ${organization.id}::uuid, ${user!.id}::uuid, 'ADMIN', CURRENT_TIMESTAMP)
         RETURNING id
       `;
       await database.prisma.$executeRaw`
