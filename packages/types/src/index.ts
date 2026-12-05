@@ -158,6 +158,7 @@ export * from './organization-member.js';
 export * from './invoice.js';
 export * from './payment.js';
 export * from './receivables.js';
+export * from './expense.js';
 
 export * from './application-context.js';
 export * from './flock.js';
