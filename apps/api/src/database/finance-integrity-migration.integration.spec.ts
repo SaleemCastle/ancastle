@@ -127,12 +127,20 @@ describe('M6-11 migration safety (isolated PostgreSQL)', () => {
         VALUES (gen_random_uuid(), ${organization.id}::uuid, ${user!.id}::uuid, 'ADMIN', CURRENT_TIMESTAMP)
         RETURNING id
       `;
-      await database.prisma.$executeRaw`
-        INSERT INTO payments (id, "organizationId", "customerId", amount, currency, method,
-          "cashReceiptNumber", "evidenceKey", "recordedByMembershipId")
-        VALUES (gen_random_uuid(), ${organization.id}::uuid, ${customer!.id}::uuid,
-          'NaN'::numeric, 'JMD', 'CASH', 'nan legacy', 'CASH:nanlegacy', ${membership!.id}::uuid)
-      `;
+      await database.prisma.$transaction(async (tx) => {
+        const [payment] = await tx.$queryRaw<{ id: string }[]>`
+          INSERT INTO payments (id, "organizationId", "customerId", amount, currency, method,
+            "cashReceiptNumber", "evidenceKey", "recordedByMembershipId")
+          VALUES (gen_random_uuid(), ${organization.id}::uuid, ${customer!.id}::uuid,
+            'NaN'::numeric, 'JMD', 'CASH', 'nan legacy', 'CASH:nanlegacy', ${membership!.id}::uuid)
+          RETURNING id
+        `;
+        await tx.$executeRaw`
+          INSERT INTO payment_lifecycle_events (id, "organizationId", "paymentId", type, "actorMembershipId")
+          VALUES (gen_random_uuid(), ${organization.id}::uuid, ${payment!.id}::uuid,
+            'RECORDED'::"PaymentLifecycleType", ${membership!.id}::uuid)
+        `;
+      });
       const before = await database.prisma.$queryRaw<{ count: bigint }[]>`
         SELECT count(*) AS count FROM payments
       `;
