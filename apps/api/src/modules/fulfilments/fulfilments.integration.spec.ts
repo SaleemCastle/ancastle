@@ -33,6 +33,8 @@ import { InvoicesModule } from '../invoices/invoices.module.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { ReceivablesService } from '../receivables/receivables.service.js';
+import { calculateInvoiceDueDate } from '../invoices/invoice-calculations.js';
 
 function barrier<T = void>() {
   let resolve!: (value: T) => void;
@@ -197,6 +199,7 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       lineAmount?: string;
       issuanceEvents?: 'one' | 'none' | 'duplicate';
       lockSourceOrder?: boolean;
+      incorrectSnapshot?: 'billing' | 'terms';
       holdBeforeCommit?: { reached: () => void; wait: Promise<void> };
     } = {},
   ) {
@@ -239,10 +242,27 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
           invoiceNumber: `DIRECT-${invoiceId}`,
           currency: options.currency ?? source.order.currency,
           issuedAt,
-          dueAt: issuedAt,
-          customerBillingSnapshot: { name: source.order.customerName },
+          dueAt: calculateInvoiceDueDate(
+            issuedAt,
+            source.order.saleType,
+            source.order.creditTermDays,
+          ),
+          customerBillingSnapshot: {
+            code: source.order.customerCode,
+            name:
+              options.incorrectSnapshot === 'billing'
+                ? 'Incorrect customer'
+                : source.order.customerName,
+            contactPerson: source.order.customerContactPerson,
+            phone: source.order.customerPhone,
+            email: source.order.customerEmail,
+            address: source.order.customerAddress,
+          },
           paymentTermsSnapshot: {
-            saleType: source.order.saleType,
+            saleType:
+              options.incorrectSnapshot === 'terms'
+                ? 'CREDIT'
+                : source.order.saleType,
             creditTermDays: source.order.creditTermDays,
           },
           grossAmount: options.grossAmount ?? grossAmount,
@@ -2329,75 +2349,98 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
     ).toBe(0);
   });
 
-  it('rolls back invoice, sequence, lines, allocations, event, and receipt after a mid-write failure', async () => {
-    const o = await order('PRODUCE', '4');
-    const posted = await post(o, body(o, 'PRODUCE', '2'));
-    vi.stubEnv('M6_INVOICE_ISSUANCE_ENABLED', 'true');
-    vi.stubEnv('M6_INVOICE_TAX_POLICY_READY', 'true');
-    vi.stubEnv(
-      'M6_INVOICE_TAX_POLICY_CONFIG',
-      '{"state":"APPROVED_POLICY_NOT_CALCULATED","reference":"rollback-test","version":"1"}',
-    );
-    await prisma.$executeRawUnsafe(`
+  it.each([
+    'invoice_lines',
+    'invoice_lifecycle_events',
+    'invoice_issue_commands',
+  ] as const)(
+    'rolls back all issuance effects on %s failure and retries exactly once',
+    async (table) => {
+      const o = await order('PRODUCE', '4');
+      const posted = await post(o, body(o, 'PRODUCE', '2'));
+      vi.stubEnv('M6_INVOICE_ISSUANCE_ENABLED', 'true');
+      vi.stubEnv('M6_INVOICE_TAX_POLICY_READY', 'true');
+      vi.stubEnv(
+        'M6_INVOICE_TAX_POLICY_CONFIG',
+        '{"state":"APPROVED_POLICY_NOT_CALCULATED","reference":"rollback-test","version":"1"}',
+      );
+      await prisma.$executeRawUnsafe(`
       CREATE FUNCTION fail_invoice_line_for_test() RETURNS trigger
-      LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected invoice line failure'; END; $$
+      LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected invoice write failure'; END; $$
     `);
-    await prisma.$executeRawUnsafe(`
+      await prisma.$executeRawUnsafe(`
       CREATE TRIGGER fail_invoice_line_for_test
-      BEFORE INSERT ON invoice_lines
+      BEFORE INSERT ON ${table}
       FOR EACH ROW EXECUTE FUNCTION fail_invoice_line_for_test()
     `);
-    try {
-      await expect(
-        invoices.issue(context, posted.receipt.fulfilment.id, randomUUID()),
-      ).rejects.toThrow(/injected invoice line failure/i);
-    } finally {
-      await prisma.$executeRawUnsafe(
-        'DROP TRIGGER IF EXISTS fail_invoice_line_for_test ON invoice_lines',
+      const key = randomUUID();
+      try {
+        await expect(
+          invoices.issue(context, posted.receipt.fulfilment.id, key),
+        ).rejects.toThrow(/injected invoice write failure/i);
+      } finally {
+        await prisma.$executeRawUnsafe(
+          `DROP TRIGGER IF EXISTS fail_invoice_line_for_test ON ${table}`,
+        );
+        await prisma.$executeRawUnsafe(
+          'DROP FUNCTION IF EXISTS fail_invoice_line_for_test()',
+        );
+      }
+      expect(
+        await prisma.invoice.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.invoiceSequence.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.invoiceLine.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.invoiceFulfilmentAllocation.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.invoiceLifecycleEvent.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.invoiceIssueCommand.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.fulfilment.findFirst({
+          where: {
+            organizationId: context.organizationId,
+            id: posted.receipt.fulfilment.id,
+          },
+        }),
+      ).not.toBeNull();
+      const committed = await invoices.issue(
+        context,
+        posted.receipt.fulfilment.id,
+        key,
       );
-      await prisma.$executeRawUnsafe(
-        'DROP FUNCTION IF EXISTS fail_invoice_line_for_test()',
-      );
-    }
-    expect(
-      await prisma.invoice.count({
-        where: { organizationId: context.organizationId },
-      }),
-    ).toBe(0);
-    expect(
-      await prisma.invoiceSequence.count({
-        where: { organizationId: context.organizationId },
-      }),
-    ).toBe(0);
-    expect(
-      await prisma.invoiceLine.count({
-        where: { organizationId: context.organizationId },
-      }),
-    ).toBe(0);
-    expect(
-      await prisma.invoiceFulfilmentAllocation.count({
-        where: { organizationId: context.organizationId },
-      }),
-    ).toBe(0);
-    expect(
-      await prisma.invoiceLifecycleEvent.count({
-        where: { organizationId: context.organizationId },
-      }),
-    ).toBe(0);
-    expect(
-      await prisma.invoiceIssueCommand.count({
-        where: { organizationId: context.organizationId },
-      }),
-    ).toBe(0);
-    expect(
-      await prisma.fulfilment.findFirst({
-        where: {
-          organizationId: context.organizationId,
-          id: posted.receipt.fulfilment.id,
-        },
-      }),
-    ).not.toBeNull();
-  });
+      expect(
+        (await invoices.issue(context, posted.receipt.fulfilment.id, key))
+          .invoice.id,
+      ).toBe(committed.invoice.id);
+      expect(
+        await prisma.invoice.count({
+          where: { organizationId: context.organizationId },
+        }),
+      ).toBe(1);
+      expect(committed.invoice.invoiceNumber).toBe('INV-00000001');
+    },
+  );
 
   it('issues separately against committed fulfilment, replays idempotently, and projects source snapshots', async () => {
     const o = await order('PRODUCE', '4');
@@ -2864,6 +2907,9 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       sharedKey,
     );
     expect(localInvoice.invoice.id).not.toBe(foreignInvoice.invoice.id);
+    expect(localInvoice.invoice.invoiceNumber).toBe(
+      foreignInvoice.invoice.invoiceNumber,
+    );
     expect(
       await prisma.invoiceIssueCommand.count({ where: { key: sharedKey } }),
     ).toBe(2);
@@ -2885,6 +2931,61 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
         randomUUID(),
       ),
     ).rejects.toMatchObject({ code: 'FULFILMENT_NOT_FOUND' });
+    const localPayment = await auditVerifiedPayment();
+    const allocateTo = (invoiceId: string) =>
+      payments.allocate(
+        context,
+        localPayment.id,
+        { allocations: [{ invoiceId, amount: '1.00' }] },
+        randomUUID(),
+      );
+    await expect(allocateTo(foreignInvoice.invoice.id)).rejects.toMatchObject({
+      code: 'INVOICE_NOT_FOUND',
+    });
+    await expect(
+      payments.record(
+        context,
+        {
+          customerId: foreignCustomer.id,
+          amount: '1.00',
+          method: 'CASH',
+          cashReceiptNumber: randomUUID(),
+        },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_NOT_FOUND' });
+    const allocation = {
+      organizationId: context.organizationId,
+      paymentId: localPayment.id,
+      invoiceId: localInvoice.invoice.id,
+      customerId,
+      amount: '1.00',
+      allocatedByMembershipId: context.membershipId,
+      currency: 'JMD',
+    };
+    await expect(
+      prisma.paymentAllocation.create({
+        data: { ...allocation, invoiceId: foreignInvoice.invoice.id },
+      }),
+    ).rejects.toThrow('issued invoice');
+    const otherCustomer = await prisma.customer.create({
+      data: {
+        organizationId: context.organizationId,
+        code: 'OTHER',
+        name: 'Other customer',
+        type: 'BUSINESS',
+      },
+    });
+    await expect(
+      prisma.paymentAllocation.create({
+        data: { ...allocation, customerId: otherCustomer.id },
+      }),
+    ).rejects.toMatchObject({ code: 'P2003' });
+    await expect(
+      prisma.paymentAllocation.create({
+        data: { ...allocation, currency: 'USD' },
+      }),
+    ).rejects.toThrow(/currency_jmd_check/);
   });
 
   it('denies invoice reads and issuance after membership revocation', async () => {
@@ -3588,6 +3689,22 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
     await expect(
       payments.get(context, foreignPayment.payment.id),
     ).rejects.toMatchObject({ code: 'PAYMENT_NOT_FOUND' });
+    await expect(
+      payments.reverse(
+        context,
+        foreignPayment.payment.id,
+        { reason: 'Audit tenant check' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: 'PAYMENT_NOT_FOUND' });
+    await expect(
+      payments.reverse(
+        staff,
+        foreignPayment.payment.id,
+        { reason: 'Audit permission check' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
     await prisma.$executeRawUnsafe(
       `CREATE FUNCTION test_reject_payment_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected payment receipt failure'; END; $$`,
@@ -3675,4 +3792,733 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       payments.verify(context, pending.payment.id, randomUUID()),
     ).rejects.toMatchObject({ code: 'PAYMENT_REVERSED' });
   });
+
+  function enableAuditIssuance() {
+    vi.stubEnv('M6_INVOICE_ISSUANCE_ENABLED', 'true');
+    vi.stubEnv('M6_INVOICE_TAX_POLICY_READY', 'true');
+    vi.stubEnv(
+      'M6_INVOICE_TAX_POLICY_CONFIG',
+      '{"state":"APPROVED_POLICY_NOT_CALCULATED","reference":"audit","version":"1"}',
+    );
+  }
+
+  async function auditInvoice() {
+    enableAuditIssuance();
+    const source = await order('PRODUCE', '5');
+    const posted = await post(source, body(source, 'PRODUCE', '2'));
+    return (
+      await invoices.issue(context, posted.receipt.fulfilment.id, randomUUID())
+    ).invoice;
+  }
+
+  async function auditVerifiedPayment(amount = '4.00') {
+    const { payment } = await payments.record(
+      context,
+      { customerId, amount, method: 'CASH', cashReceiptNumber: randomUUID() },
+      randomUUID(),
+    );
+    return (await payments.verify(context, payment.id, randomUUID())).payment;
+  }
+
+  it('rejects nonfinite payment money at the database boundary', async () => {
+    const id = randomUUID();
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+        INSERT INTO payments (id, "organizationId", "customerId", currency, method,
+          amount, "cashReceiptNumber", "evidenceKey", "recordedByMembershipId")
+        VALUES (${id}::uuid, ${context.organizationId}::uuid, ${customerId}::uuid,
+          'JMD', 'CASH', 'NaN'::numeric, ${id}, ${'CASH:' + id}, ${context.membershipId}::uuid)
+      `;
+        await tx.paymentLifecycleEvent.createMany({
+          data: [
+            {
+              organizationId: context.organizationId,
+              paymentId: id,
+              type: 'RECORDED',
+              actorMembershipId: context.membershipId,
+            },
+            {
+              organizationId: context.organizationId,
+              paymentId: id,
+              type: 'VERIFIED',
+              actorMembershipId: context.membershipId,
+              selfVerification: true,
+            },
+          ],
+        });
+      }),
+    ).rejects.toThrow(/finite/);
+    expect(await prisma.payment.count({ where: { id } })).toBe(0);
+  });
+
+  it('records Unicode evidence using the database canonical identity', async () => {
+    const input = {
+      customerId,
+      amount: '4.00',
+      method: 'CASH' as const,
+      cashReceiptNumber: 'İ-12 A',
+    };
+    const { payment } = await payments.record(context, input, randomUUID());
+    expect(payment.cashReceiptNumber).toBe(input.cashReceiptNumber);
+    await expect(
+      payments.record(
+        context,
+        { ...input, cashReceiptNumber: 'İ-12 a' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: 'PAYMENT_EVIDENCE_DUPLICATE' });
+  });
+
+  it.each([1, 2, 3])(
+    'prevents stale PostgreSQL snapshots from over-allocating verified funds (round %i)',
+    async () => {
+      const [first, second] = [await auditInvoice(), await auditInvoice()];
+      const payment = await auditVerifiedPayment();
+      const ready = barrier();
+      const proceed = barrier();
+      const data = {
+        organizationId: context.organizationId,
+        paymentId: payment.id,
+        customerId,
+        currency: 'JMD',
+        amount: '3.00',
+        allocatedByMembershipId: context.membershipId,
+      };
+      const stale = prisma
+        .$transaction(
+          async (tx) => {
+            await tx.paymentAllocation.count({
+              where: { paymentId: payment.id },
+            });
+            ready.resolve();
+            await proceed.promise;
+            return tx.paymentAllocation.create({
+              data: { ...data, invoiceId: second.id },
+            });
+          },
+          { isolationLevel: 'RepeatableRead', timeout: 15000 },
+        )
+        .then(
+          () => ({ committed: true }),
+          (error: unknown) => ({ committed: false, error }),
+        );
+      try {
+        await ready.promise;
+        await prisma.paymentAllocation.create({
+          data: { ...data, invoiceId: first.id },
+        });
+      } finally {
+        proceed.resolve();
+      }
+      expect(await stale).toMatchObject({
+        committed: false,
+        error: { code: 'P2034' },
+      });
+      const rows = await prisma.paymentAllocation.findMany({
+        where: { paymentId: payment.id },
+      });
+      expect(rows.map((row) => [row.invoiceId, row.amount.toFixed(2)])).toEqual(
+        [[first.id, '3.00']],
+      );
+      expect((await payments.get(context, payment.id)).unallocatedAmount).toBe(
+        '1.00',
+      );
+    },
+  );
+
+  it('does not backdate an allocation waiting for an organization lock into an earlier statement', async () => {
+    const invoice = await auditInvoice();
+    const payment = await auditVerifiedPayment();
+    const locked = barrier();
+    const release = barrier();
+    const holder = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${context.organizationId}::uuid FOR UPDATE`;
+        locked.resolve();
+        await release.promise;
+      },
+      { timeout: 15000 },
+    );
+    await locked.promise;
+    const write = payments.allocate(
+      context,
+      payment.id,
+      {
+        allocations: [{ invoiceId: invoice.id, amount: '2.00' }],
+      },
+      randomUUID(),
+    );
+    const service = new ReceivablesService(prisma, authorization);
+    let query!: {
+      from: string;
+      to: string;
+      asOf: string;
+      page: number;
+      pageSize: number;
+    };
+    try {
+      await waitForDatabaseLockWait();
+      const [clock] = await prisma.$queryRaw<{ instant: Date; day: string }[]>`
+        SELECT clock_timestamp() AS instant, (clock_timestamp() AT TIME ZONE 'America/Jamaica')::date::text AS day
+      `;
+      query = {
+        from: clock!.day,
+        to: clock!.day,
+        asOf: clock!.instant.toISOString(),
+        page: 1,
+        pageSize: 20,
+      };
+      const before = await service.statement(context, customerId, query);
+      expect(before.data.closingBalance).toBe('4.00');
+      expect(before.data.unappliedCash).toBe('4.00');
+    } finally {
+      release.resolve();
+      await holder;
+      await write;
+    }
+    const historical = await service.statement(context, customerId, query);
+    expect(historical.data.closingBalance).toBe('4.00');
+    expect(historical.data.unappliedCash).toBe('4.00');
+    expect(historical.data.entries.map((entry) => entry.type)).toEqual([
+      'INVOICE',
+    ]);
+    const current = await service.statement(context, customerId, {
+      ...query,
+      asOf: undefined,
+    });
+    expect(current.data.closingBalance).toBe('2.00');
+    expect(current.data.unappliedCash).toBe('2.00');
+  });
+
+  it('rejects incorrect customer and payment terms snapshots from a direct invoice writer', async () => {
+    const source = await order('PRODUCE', '5');
+    const posted = await post(source, body(source, 'PRODUCE', '2'));
+    const fulfilmentId = posted.receipt.fulfilment.id;
+    await expect(
+      insertInvoiceDirectly(fulfilmentId, { incorrectSnapshot: 'billing' }),
+    ).rejects.toThrow(/snapshot/);
+    await expect(
+      insertInvoiceDirectly(fulfilmentId, { incorrectSnapshot: 'terms' }),
+    ).rejects.toThrow(/snapshot/);
+    await expect(insertInvoiceDirectly(fulfilmentId)).resolves.toEqual(
+      expect.any(String),
+    );
+  });
+
+  it.each([1, 2, 3])(
+    'preserves payment command invariants under concurrent retries (round %i)',
+    async () => {
+      const input = {
+        customerId,
+        amount: '4.00',
+        method: 'CASH' as const,
+        cashReceiptNumber: randomUUID(),
+      };
+      const recordKey = randomUUID();
+      const [[invoice, otherInvoice], records] = await Promise.all([
+        Promise.all([auditInvoice(), auditInvoice()]),
+        Promise.all([
+          payments.record(context, input, recordKey),
+          payments.record(context, input, recordKey),
+        ]),
+      ]);
+      expect(
+        [invoice.invoiceNumber, otherInvoice.invoiceNumber].sort(),
+      ).toEqual(['INV-00000001', 'INV-00000002']);
+      const id = records[0]!.payment.id;
+      expect(records.map((result) => result.payment.id)).toEqual([id, id]);
+      expect(
+        records
+          .map((result) => result.status)
+          .sort((left, right) => left - right),
+      ).toEqual([200, 201]);
+      await expect(
+        payments.record(context, { ...input, amount: '5.00' }, recordKey),
+      ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      const verifyKey = randomUUID();
+      await Promise.all([
+        payments.verify(context, id, verifyKey),
+        payments.verify(context, id, verifyKey),
+      ]);
+      const allocation = {
+        allocations: [{ invoiceId: invoice.id, amount: '4.00' }],
+      };
+      const reverseKey = randomUUID();
+      const reverse = () =>
+        payments.reverse(
+          context,
+          id,
+          { reason: 'Audit correction' },
+          reverseKey,
+        );
+      const [allocationResult, reverseA, reverseB] = await Promise.allSettled([
+        payments.allocate(context, id, allocation, randomUUID()),
+        reverse(),
+        reverse(),
+      ]);
+      expect([reverseA.status, reverseB.status]).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
+      if (allocationResult.status === 'rejected') {
+        expect(allocationResult.reason).toMatchObject({
+          code: 'PAYMENT_REVERSED',
+        });
+      }
+      const stored = await prisma.payment.findUniqueOrThrow({
+        where: { id },
+        include: {
+          events: true,
+          allocations: { include: { reversals: true } },
+          commands: true,
+        },
+      });
+      expect(stored.events.map((event) => event.type).sort()).toEqual([
+        'RECORDED',
+        'REVERSED',
+        'VERIFIED',
+      ]);
+      expect(stored.allocations).toHaveLength(
+        allocationResult.status === 'fulfilled' ? 1 : 0,
+      );
+      for (const row of stored.allocations) {
+        expect(row.reversals).toHaveLength(1);
+        expect(row.reversals[0]?.amount.toFixed(2)).toBe(row.amount.toFixed(2));
+      }
+      expect(stored.commands).toHaveLength(
+        allocationResult.status === 'fulfilled' ? 4 : 3,
+      );
+      expect(
+        (await payments.invoiceBalance(context, invoice.id)).outstandingAmount,
+      ).toBe('4.00');
+      expect((await payments.get(context, id)).unallocatedAmount).toBe('0.00');
+    },
+  );
+
+  it.each([
+    'verification',
+    'allocation',
+    'allocation reversal',
+    'payment reversal',
+  ] as const)(
+    'rolls back a database-injected %s failure and retries exactly once',
+    async (phase) => {
+      const invoice = await auditInvoice();
+      const { payment } = await payments.record(
+        context,
+        {
+          customerId,
+          amount: '4.00',
+          method: 'CASH',
+          cashReceiptNumber: randomUUID(),
+        },
+        randomUUID(),
+      );
+      const id = payment.id;
+      const key = randomUUID();
+      const allocationInput = {
+        allocations: [{ invoiceId: invoice.id, amount: '2.00' }],
+      };
+      if (phase !== 'verification')
+        await payments.verify(context, id, randomUUID());
+      if (phase === 'allocation reversal' || phase === 'payment reversal') {
+        await payments.allocate(context, id, allocationInput, randomUUID());
+      }
+      const target =
+        phase === 'allocation'
+          ? 'payment_allocations'
+          : phase === 'allocation reversal'
+            ? 'payment_allocation_reversals'
+            : 'payment_lifecycle_events';
+      const command = () =>
+        phase === 'verification'
+          ? payments.verify(context, id, key)
+          : phase === 'allocation'
+            ? payments.allocate(context, id, allocationInput, key)
+            : payments.reverse(
+                context,
+                id,
+                { reason: 'Audit correction' },
+                key,
+              );
+      const read = () =>
+        prisma.payment.findUniqueOrThrow({
+          where: { id },
+          include: {
+            events: { orderBy: { id: 'asc' } },
+            allocations: { include: { reversals: true } },
+            commands: { orderBy: { id: 'asc' } },
+          },
+        });
+      const before = await read();
+      await prisma.$executeRawUnsafe(
+        "CREATE FUNCTION audit_reject_payment_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit injected failure'; END; $$",
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE TRIGGER audit_reject_payment_write BEFORE INSERT ON ${target} FOR EACH ROW EXECUTE FUNCTION audit_reject_payment_write()`,
+      );
+      try {
+        await expect(command()).rejects.toThrow('audit injected failure');
+        expect(await read()).toEqual(before);
+      } finally {
+        await prisma.$executeRawUnsafe(
+          `DROP TRIGGER audit_reject_payment_write ON ${target}`,
+        );
+        await prisma.$executeRawUnsafe(
+          'DROP FUNCTION audit_reject_payment_write()',
+        );
+      }
+      await command();
+      const committed = await read();
+      expect(committed.commands).toHaveLength(before.commands.length + 1);
+      await command();
+      expect(await read()).toEqual(committed);
+    },
+  );
+
+  const runStress = process.env.M6_FINANCE_STRESS === '1';
+  const stressTimeout = runStress ? 180000 : undefined;
+
+  it.each(['ReadCommitted', 'RepeatableRead', 'Serializable'] as const)(
+    'finance stress rejects the stale second allocation at %s',
+    async (isolationLevel) => {
+      const started = performance.now();
+      const first = await auditInvoice();
+      const second = await auditInvoice();
+      const iterations = runStress ? 50 : 1;
+      for (let i = 1; i <= iterations; i++) {
+        const payment = await auditVerifiedPayment('0.04');
+        const ready = barrier<number>();
+        const release = barrier();
+        const data = {
+          organizationId: context.organizationId,
+          paymentId: payment.id,
+          customerId,
+          currency: 'JMD',
+          amount: '0.03',
+          allocatedByMembershipId: context.membershipId,
+        };
+        const stale = prisma.$transaction(
+          async (tx) => {
+            const [row] = await tx.$queryRaw<
+              { pid: number }[]
+            >`SELECT pg_backend_pid() AS pid`;
+            await tx.paymentAllocation.count({
+              where: { paymentId: payment.id },
+            });
+            ready.resolve(row!.pid);
+            await release.promise;
+            return tx.paymentAllocation.create({
+              data: { ...data, invoiceId: second.id },
+            });
+          },
+          { isolationLevel, timeout: 15000 },
+        );
+        const competing = Promise.allSettled([stale]);
+        try {
+          const stalePid = await ready.promise;
+          await prisma.$transaction(async (tx) => {
+            const [row] = await tx.$queryRaw<
+              { pid: number }[]
+            >`SELECT pg_backend_pid() AS pid`;
+            expect(row!.pid).not.toBe(stalePid);
+            await tx.paymentAllocation.create({
+              data: { ...data, invoiceId: first.id },
+            });
+          });
+        } finally {
+          release.resolve();
+        }
+        const [loser] = await competing;
+        expect(loser).toMatchObject(
+          isolationLevel === 'ReadCommitted'
+            ? {
+                status: 'rejected',
+                reason: {
+                  message: expect.stringContaining(
+                    'active allocations exceed verified payment funds',
+                  ),
+                },
+              }
+            : {
+                status: 'rejected',
+                reason: {
+                  code: 'P2034',
+                  message: expect.not.stringMatching(/deadlock detected/i),
+                },
+              },
+        );
+        const facts = await prisma.payment.findUniqueOrThrow({
+          where: { id: payment.id },
+          include: { allocations: true, events: true, commands: true },
+        });
+        expect(
+          facts.allocations.map((row) => [
+            row.invoiceId,
+            row.amount.toFixed(2),
+          ]),
+        ).toEqual([[first.id, '0.03']]);
+        expect(facts.events.map((event) => event.type).sort()).toEqual([
+          'RECORDED',
+          'VERIFIED',
+        ]);
+        expect(facts.commands).toHaveLength(2);
+        expect(
+          (await payments.get(context, payment.id)).unallocatedAmount,
+        ).toBe('0.01');
+        const expected = new Prisma.Decimal(400 - 3 * i).div(100).toFixed(2);
+        expect(
+          (await payments.invoiceBalance(context, first.id)).outstandingAmount,
+        ).toBe(expected);
+        expect(
+          (await payments.invoiceBalance(context, second.id)).outstandingAmount,
+        ).toBe('4.00');
+      }
+      if (runStress)
+        console.info('FINANCE_STRESS', {
+          scenario: isolationLevel,
+          iterations,
+          committed: iterations,
+          rejected: isolationLevel === 'ReadCommitted' ? iterations : 0,
+          serialization: isolationLevel === 'ReadCommitted' ? 0 : iterations,
+          ms: Math.round(performance.now() - started),
+        });
+    },
+    stressTimeout,
+  );
+
+  it.each([
+    'same payment',
+    'same invoice',
+    'reversal',
+    'duplicate receipt',
+    'same issuance',
+    'mixed issuance',
+    'independent tenants',
+  ] as const)(
+    'finance stress checks %s with concurrent commands',
+    async (scenario) => {
+      const started = performance.now();
+      const iterations = runStress ? 20 : 1;
+      const counts = { committed: 0, rejected: 0, serialization: 0 };
+      await stock.postMovement(context, {
+        farmId,
+        inventoryItemId: itemId,
+        expectedInventoryUnit: 'KG',
+        quantity: new Prisma.Decimal(100),
+        reason: 'RECEIPT',
+        occurredAt: new Date(occurredAt),
+      });
+      const tenant = await prisma.organization.create({
+        data: { name: 'Independent', slug: randomUUID() },
+      });
+      const member = await prisma.organizationMembership.create({
+        data: {
+          organizationId: tenant.id,
+          userId: context.userId,
+          role: 'ADMIN',
+        },
+      });
+      const otherCustomer = await prisma.customer.create({
+        data: {
+          organizationId: tenant.id,
+          code: 'OTHER',
+          name: 'Independent',
+          type: 'BUSINESS',
+        },
+      });
+      const other = new OrganizationContext(
+        tenant.id,
+        member.id,
+        context.userId,
+        'ADMIN',
+      );
+      async function compete(
+        left: () => Promise<unknown>,
+        right: () => Promise<unknown>,
+        allowed: readonly string[] = [],
+      ) {
+        const start = barrier();
+        const pending = Promise.allSettled([
+          start.promise.then(left),
+          start.promise.then(right),
+        ]);
+        start.resolve();
+        const results = await pending;
+        for (const result of results) {
+          if (result.status === 'fulfilled') counts.committed++;
+          else {
+            expect(allowed).toContain(
+              (result.reason as { code?: string }).code,
+            );
+            counts.rejected++;
+          }
+        }
+        return results;
+      }
+      for (let i = 1; i <= iterations; i++) {
+        const input = {
+          customerId,
+          amount: '4.00',
+          method: 'CASH' as const,
+          cashReceiptNumber: randomUUID(),
+        };
+        const record = () => payments.record(context, input, randomUUID());
+        if (
+          scenario === 'duplicate receipt' ||
+          scenario === 'independent tenants'
+        ) {
+          const separate = scenario === 'independent tenants';
+          const result = await compete(
+            record,
+            separate
+              ? () =>
+                  payments.record(
+                    other,
+                    { ...input, customerId: otherCustomer.id },
+                    randomUUID(),
+                  )
+              : record,
+            separate ? [] : ['PAYMENT_EVIDENCE_DUPLICATE'],
+          );
+          expect(
+            result.filter((item) => item.status === 'fulfilled'),
+          ).toHaveLength(separate ? 2 : 1);
+          const rows = await prisma.payment.findMany({
+            where: { cashReceiptNumber: input.cashReceiptNumber },
+            include: { events: true, commands: true, allocations: true },
+          });
+          expect(rows).toHaveLength(separate ? 2 : 1);
+          for (const row of rows) {
+            expect(row.events.map((event) => event.type)).toEqual(['RECORDED']);
+            expect(row.commands).toHaveLength(1);
+            expect(row.allocations).toHaveLength(0);
+          }
+          continue;
+        }
+        if (scenario === 'same issuance' || scenario === 'mixed issuance') {
+          enableAuditIssuance();
+          const sale = await order('PRODUCE', '4');
+          const posted = await post(sale, body(sale, 'PRODUCE', '2'));
+          const fulfilmentId = posted.receipt.fulfilment.id;
+          const key = randomUUID();
+          const issue = () => invoices.issue(context, fulfilmentId, key);
+          await compete(issue, scenario === 'same issuance' ? issue : record);
+          const rows = await prisma.invoice.findMany({
+            where: { fulfilmentId },
+            include: {
+              events: true,
+              commands: true,
+              lines: true,
+              allocations: true,
+            },
+          });
+          expect(rows).toHaveLength(1);
+          const [row] = rows;
+          expect(row?.invoiceNumber).toBe('INV-' + String(i).padStart(8, '0'));
+          expect(row?.grossAmount.toFixed(2)).toBe('4.00');
+          expect(row?.events).toHaveLength(1);
+          expect(row?.commands).toHaveLength(1);
+          expect(row?.lines).toHaveLength(1);
+          expect(row?.allocations).toHaveLength(1);
+          expect(
+            await prisma.paymentLifecycleEvent.count({
+              where: {
+                payment: { cashReceiptNumber: input.cashReceiptNumber },
+              },
+            }),
+          ).toBe(scenario === 'same issuance' ? 0 : 1);
+          continue;
+        }
+        const invoice = await auditInvoice();
+        const payment = await auditVerifiedPayment();
+        const secondPayment =
+          scenario === 'same invoice' ? await auditVerifiedPayment() : payment;
+        const secondInvoice =
+          scenario === 'same payment' ? await auditInvoice() : invoice;
+        const allocate = (id: string, invoiceId: string) =>
+          payments.allocate(
+            context,
+            id,
+            {
+              allocations: [{ invoiceId, amount: '3.00' }],
+            },
+            randomUUID(),
+          );
+        const reverse = () =>
+          payments.reverse(
+            context,
+            payment.id,
+            { reason: 'Audit correction' },
+            randomUUID(),
+          );
+        const outcomes = await compete(
+          () => allocate(payment.id, invoice.id),
+          scenario === 'reversal'
+            ? reverse
+            : () => allocate(secondPayment.id, secondInvoice.id),
+          [
+            'PAYMENT_FUNDS_EXCEEDED',
+            'INVOICE_AMOUNT_EXCEEDED',
+            'PAYMENT_REVERSED',
+          ],
+        );
+        if (scenario === 'reversal')
+          expect(outcomes[1]?.status).toBe('fulfilled');
+        else
+          expect(
+            outcomes.filter((outcome) => outcome.status === 'fulfilled'),
+          ).toHaveLength(1);
+        const rows = await prisma.payment.findMany({
+          where: { id: { in: [payment.id, secondPayment.id] } },
+          include: {
+            events: true,
+            commands: true,
+            allocations: { include: { reversals: true } },
+          },
+        });
+        const active = rows.flatMap((row) =>
+          row.allocations.filter((allocation) => !allocation.reversals.length),
+        );
+        expect(active).toHaveLength(scenario === 'reversal' ? 0 : 1);
+        for (const row of rows) {
+          expect(row.events.map((event) => event.type).sort()).toEqual(
+            scenario === 'reversal'
+              ? ['RECORDED', 'REVERSED', 'VERIFIED']
+              : ['RECORDED', 'VERIFIED'],
+          );
+          expect(row.commands).toHaveLength(
+            2 + row.allocations.length + (scenario === 'reversal' ? 1 : 0),
+          );
+          expect(row.allocations.length).toBeLessThanOrEqual(1);
+          expect((await payments.get(context, row.id)).unallocatedAmount).toBe(
+            scenario === 'reversal'
+              ? '0.00'
+              : active.some((allocation) => allocation.paymentId === row.id)
+                ? '1.00'
+                : '4.00',
+          );
+        }
+        for (const candidate of [invoice, secondInvoice]) {
+          expect(
+            (await payments.invoiceBalance(context, candidate.id))
+              .outstandingAmount,
+          ).toBe(
+            active.some((allocation) => allocation.invoiceId === candidate.id)
+              ? '1.00'
+              : '4.00',
+          );
+        }
+      }
+      if (runStress)
+        console.info('FINANCE_STRESS', {
+          scenario,
+          iterations,
+          ...counts,
+          ms: Math.round(performance.now() - started),
+        });
+    },
+    stressTimeout,
+  );
 });

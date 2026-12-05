@@ -215,6 +215,14 @@ describe('M6-05 payment migration upgrade (PostgreSQL)', () => {
           'utf8',
         );
         await connection.underlyingDriver().query(transactionDateMigration);
+        const financeAuditMigration = await readFile(
+          new URL(
+            '../../../prisma/migrations/20261203090000_finance_integrity_guards/migration.sql',
+            import.meta.url,
+          ),
+          'utf8',
+        );
+        await connection.underlyingDriver().query(financeAuditMigration);
         expect(
           (
             await database.prisma.payment.findUniqueOrThrow({

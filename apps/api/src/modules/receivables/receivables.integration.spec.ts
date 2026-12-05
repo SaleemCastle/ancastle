@@ -108,7 +108,14 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
               invoiceNumber,
               issuedAt: new Date(issuedAt),
               dueAt: new Date(`${dueAt}T00:00:00.000Z`),
-              customerBillingSnapshot: {},
+              customerBillingSnapshot: {
+                code: customerCode,
+                name: customerName,
+                contactPerson: null,
+                phone: null,
+                email: null,
+                address: null,
+              },
               paymentTermsSnapshot: { saleType: 'CASH', creditTermDays: null },
               grossAmount: amount,
               taxTreatmentStatus: 'APPROVED_POLICY_NOT_CALCULATED',
@@ -355,7 +362,7 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         status: 'PARTIALLY_PAID',
         outstandingAmount: '75.00',
         overdue: true,
-        customerName: '',
+        customerName: customer.name,
       });
       expect(
         balances.data.find((row) => row.invoiceId === paidInvoice.id)?.status,
@@ -822,6 +829,86 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
       expect(frozenHistorical.data.closingBalance).toBe(
         beforeReversal.data.closingBalance,
       );
+
+      const ledgerStore = database.prisma;
+      const [invoiceFacts, paymentFacts] = await Promise.all([
+        ledgerStore.invoice.findMany({
+          where: { organizationId: org.id, status: 'ISSUED' },
+          include: { paymentAllocations: { include: { reversals: true } } },
+        }),
+        ledgerStore.payment.findMany({
+          where: { organizationId: org.id },
+          include: {
+            events: true,
+            allocations: { include: { reversals: true } },
+          },
+        }),
+      ]);
+      const toCents = (amount: string) => BigInt(amount.replace('.', ''));
+      const expectedByCustomer = new Map<string, bigint>();
+      const dueBuckets = [0n, 0n, 0n, 0n, 0n];
+      for (const fact of invoiceFacts) {
+        const allocated = sumCents(
+          fact.paymentAllocations
+            .filter((allocation) => allocation.reversals.length === 0)
+            .map((allocation) => allocation.amount.toFixed(2)),
+        );
+        const outstanding = toCents(fact.grossAmount.toFixed(2)) - allocated;
+        expect(outstanding).toBeGreaterThanOrEqual(0n);
+        expectedByCustomer.set(
+          fact.customerId,
+          (expectedByCustomer.get(fact.customerId) ?? 0n) + outstanding,
+        );
+        const day = fact.dueAt.toISOString().slice(0, 10);
+        const index =
+          day >= '2026-11-30'
+            ? 0
+            : day >= '2026-10-31'
+              ? 1
+              : day >= '2026-10-01'
+                ? 2
+                : day >= '2026-09-01'
+                  ? 3
+                  : 4;
+        dueBuckets[index] = dueBuckets[index]! + outstanding;
+      }
+      let unapplied = 0n;
+      for (const fact of paymentFacts) {
+        if (
+          !fact.events.some((event) => event.type === 'VERIFIED') ||
+          fact.events.some((event) => event.type === 'REVERSED')
+        )
+          continue;
+        const left =
+          toCents(fact.amount.toFixed(2)) -
+          sumCents(
+            fact.allocations
+              .filter((allocation) => allocation.reversals.length === 0)
+              .map((allocation) => allocation.amount.toFixed(2)),
+          );
+        expect(left).toBeGreaterThanOrEqual(0n);
+        unapplied += left;
+      }
+      const reconciled = (await service.summary(context, '2026-11-30')).data;
+      expect(toCents(reconciled.totalOutstanding)).toBe(
+        [...expectedByCustomer.values()].reduce(
+          (total, amount) => total + amount,
+          0n,
+        ),
+      );
+      expect(Object.values(reconciled.aging).map(toCents)).toEqual(dueBuckets);
+      expect(toCents(reconciled.totalOverdue)).toBe(
+        dueBuckets.slice(1).reduce((total, amount) => total + amount, 0n),
+      );
+      expect(toCents(reconciled.unappliedVerifiedCash)).toBe(unapplied);
+      for (const [id, amount] of expectedByCustomer) {
+        expect(
+          toCents(
+            (await service.getCustomer(context, id, '2026-11-30')).data
+              .totalOutstanding,
+          ),
+        ).toBe(amount);
+      }
 
       const otherOrg = await database.prisma.organization.create({
         data: { name: 'Other', slug: `other-${randomUUID()}` },

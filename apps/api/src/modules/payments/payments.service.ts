@@ -46,21 +46,6 @@ function hashRequest(command: PaymentCommandType, input: unknown): string {
     .digest('hex');
 }
 
-function canonicalEvidence(value: string): string {
-  return value.trim().replace(/\s+/gu, '').toLocaleLowerCase('en-US');
-}
-
-function canonicalEvidenceKey(input: {
-  method: 'CASH' | 'BANK_TRANSFER';
-  evidence: string;
-  receivingAccount: string | null;
-}): string {
-  const evidence = canonicalEvidence(input.evidence);
-  if (input.method === 'CASH') return `CASH:${evidence}`;
-  const account = canonicalEvidence(input.receivingAccount ?? '');
-  return `BANK:${Array.from(account).length}:${account}:${evidence}`;
-}
-
 function moneyToCents(value: Prisma.Decimal | string): bigint {
   const [whole, fraction = '00'] =
     typeof value === 'string' ? value.split('.') : value.toFixed(2).split('.');
@@ -199,6 +184,17 @@ export class PaymentsService {
           });
           if (!customer)
             throw fault('CUSTOMER_NOT_FOUND', 'Customer was not found', 404);
+          const cashReceiptNumber =
+            normalized.method === 'CASH' ? evidence : null;
+          const bankTransferReference =
+            normalized.method === 'BANK_TRANSFER' ? evidence : null;
+          // Use the same canonical identity as the insert trigger and unique index.
+          const [identity] = await tx.$queryRaw<{ evidenceKey: string }[]>`
+            SELECT canonical_payment_evidence(
+              ${normalized.method}::"PaymentMethod", ${cashReceiptNumber},
+              ${normalized.receivingAccount}, ${bankTransferReference}
+            ) AS "evidenceKey"
+          `;
           const paymentId = randomUUID();
           await tx.payment.create({
             data: {
@@ -208,11 +204,10 @@ export class PaymentsService {
               amount: new Prisma.Decimal(normalized.amount),
               currency: 'JMD',
               method: normalized.method,
-              cashReceiptNumber: normalized.method === 'CASH' ? evidence : null,
+              cashReceiptNumber,
               receivingAccount: normalized.receivingAccount,
-              bankTransferReference:
-                normalized.method === 'BANK_TRANSFER' ? evidence : null,
-              evidenceKey: canonicalEvidenceKey(normalized),
+              bankTransferReference,
+              evidenceKey: identity!.evidenceKey,
               recordedByMembershipId: context.membershipId,
               transactionDate: normalized.transactionDate
                 ? new Date(`${normalized.transactionDate}T00:00:00.000Z`)
