@@ -38,6 +38,8 @@ export const Permission = {
 
   EXPENSE_CATEGORY_READ: 'expense-category:read',
   EXPENSE_CATEGORY_MANAGE: 'expense-category:manage',
+  EXPENSE_READ: 'expense:read',
+  EXPENSE_MANAGE: 'expense:manage',
 
   INVENTORY_READ: 'inventory:read',
   INVENTORY_ITEM_MANAGE: 'inventory:item-manage',

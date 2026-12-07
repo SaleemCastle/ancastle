@@ -156,5 +156,6 @@ Record these decisions in the M7-02 contracts and persistence design:
 | Append-only corrections and payment events                                                                              | Approved | Owner, 2026-12-05 |
 | Default categories: Feed, Livestock, Veterinary, Labour, Utilities, Transport, Equipment, Maintenance, Packaging, Other | Approved | Owner, 2026-12-06 |
 | Category permissions: OWNER/ADMIN/MANAGER manage; STAFF read                                                            | Approved | Owner, 2026-12-06 |
+| Expense permissions: OWNER/ADMIN/MANAGER read and manage; STAFF read only                                               | Approved | Owner, 2026-12-06 |
 | JMD amount precision and per-record capacity                                                                            | Proposed | M7-02 contract    |
-| Expense draft/post authority                                                                                            | Open     | M7-02 design      |
+| Expense draft/post authority                                                                                            | Approved | Owner, 2026-12-06 |

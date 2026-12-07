@@ -1,0 +1,476 @@
+openapi: 3.1.0
+info:
+    title: Ancastle Expense Recording API
+    version: 1.0.0
+    description: Organization-scoped expense recording, lifecycle, and payment-event APIs. Expense disbursements remain separate from customer payments.
+servers:
+    - url: http://localhost:4000/api
+security:
+    - bearerAuth: []
+paths:
+    /organizations/{organizationId}/expenses:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: listExpenses
+            summary: List expenses visible to the verified membership
+            parameters:
+                - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+                - {
+                      name: pageSize,
+                      in: query,
+                      schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+                  }
+                - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+                - { name: farmId, in: query, schema: { type: string, format: uuid } }
+                - {
+                      name: attribution,
+                      in: query,
+                      schema: { type: string, enum: [FARM, SHARED_UNALLOCATED] },
+                  }
+                - {
+                      name: status,
+                      in: query,
+                      schema: { type: string, enum: [DRAFT, POSTED, VOIDED] },
+                  }
+                - {
+                      name: paymentStatus,
+                      in: query,
+                      schema: { type: string, enum: [UNPAID, PARTIALLY_PAID, PAID] },
+                  }
+                - { name: occurredFrom, in: query, schema: { type: string, format: date } }
+                - { name: occurredTo, in: query, schema: { type: string, format: date } }
+                - {
+                      name: search,
+                      in: query,
+                      schema: { type: string, minLength: 1, maxLength: 120 },
+                  }
+                - {
+                      name: sortBy,
+                      in: query,
+                      schema: { type: string, enum: [occurredOn, amount, createdAt] },
+                  }
+                - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc] } }
+            responses:
+                '200':
+                    description: Paginated expenses in the verified organization and accessible farms, plus shared costs.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseListResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+        post:
+            operationId: createExpenseDraft
+            summary: Record a new draft expense
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/CreateExpense' }
+                        example:
+                            categoryId: 6fd813a8-6086-4891-8ad0-eae2c91ab1e7
+                            occurredOn: '2026-12-06'
+                            amount: '1250.00'
+                            description: Feed purchased for Farm 1
+                            supplierId: 701812fa-7652-4440-9bc8-4f6e5b4e87fd
+                            attribution:
+                                { scope: FARM, farmId: 2ef2aa26-36f8-4d07-a256-9809780a4e57 }
+            responses:
+                '201':
+                    description: Created as a draft; it has not yet entered the posted cost view.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/ReferenceNotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expenses/{expenseId}:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+        get:
+            operationId: getExpense
+            summary: Get an expense and its append-only history
+            responses:
+                '200':
+                    description: Expense in the verified organization and an accessible farm, or a shared expense.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+    /organizations/{organizationId}/expenses/{expenseId}/draft:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+        patch:
+            operationId: updateExpenseDraft
+            summary: Update a draft expense
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/UpdateDraftExpense' }
+            responses:
+                '200':
+                    description: Updated draft expense.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expenses/{expenseId}/post:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+        post:
+            operationId: postExpense
+            summary: Post a draft expense
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { type: object, additionalProperties: false }
+            responses:
+                '201':
+                    description: Posted expense with a matching lifecycle event.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expenses/{expenseId}/void:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+        post:
+            operationId: voidExpense
+            summary: Void a posted expense with a reason
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/ExpenseCorrectionReason' }
+            responses:
+                '201':
+                    description: Voided expense with a matching lifecycle event. Active payment events must be reversed first.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expenses/{expenseId}/payments:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+        post:
+            operationId: recordExpensePayment
+            summary: Append an expense payment event
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/RecordExpensePayment' }
+            responses:
+                '201':
+                    description: Recorded payment on a posted expense. No customer-payment ledger is written.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expenses/{expenseId}/payment-events/{eventId}/reverse:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+            - $ref: '#/components/parameters/PaymentEventId'
+        post:
+            operationId: reverseExpensePayment
+            summary: Append a reversal for a recorded expense payment
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/ExpenseCorrectionReason' }
+            responses:
+                '201':
+                    description: Reversal event linked to the recorded payment.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+    parameters:
+        OrganizationId:
+            {
+                name: organizationId,
+                in: path,
+                required: true,
+                schema: { type: string, format: uuid },
+            }
+        ExpenseId:
+            { name: expenseId, in: path, required: true, schema: { type: string, format: uuid } }
+        PaymentEventId:
+            { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+        IdempotencyKey:
+            name: idempotency-key
+            in: header
+            required: true
+            description: UUID scoped to the verified organization and bound to one expense command fingerprint.
+            schema: { type: string, format: uuid }
+    schemas:
+        Attribution:
+            oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [scope, farmId]
+                  properties:
+                      scope: { const: FARM }
+                      farmId: { type: string, format: uuid }
+                - type: object
+                  additionalProperties: false
+                  required: [scope]
+                  properties:
+                      scope: { const: SHARED_UNALLOCATED }
+        SourceReference:
+            type: object
+            additionalProperties: false
+            required: [type, inventoryMovementId]
+            properties:
+                type: { const: INVENTORY_RECEIPT }
+                inventoryMovementId: { type: string, format: uuid }
+        CreateExpense:
+            type: object
+            additionalProperties: false
+            required: [categoryId, occurredOn, amount, description, attribution]
+            properties:
+                categoryId: { type: string, format: uuid }
+                occurredOn: { type: string, format: date }
+                amount: { $ref: '#/components/schemas/JmdAmount' }
+                description: { type: string, minLength: 1, maxLength: 2000 }
+                reference: { type: string, minLength: 1, maxLength: 200 }
+                supplierId: { type: string, format: uuid }
+                attribution: { $ref: '#/components/schemas/Attribution' }
+                sourceReferences:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/SourceReference' }
+        UpdateDraftExpense:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+                categoryId: { type: string, format: uuid }
+                occurredOn: { type: string, format: date }
+                amount: { $ref: '#/components/schemas/JmdAmount' }
+                description: { type: string, minLength: 1, maxLength: 2000 }
+                reference: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+                supplierId: { type: [string, 'null'], format: uuid }
+                attribution: { $ref: '#/components/schemas/Attribution' }
+                sourceReferences:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/SourceReference' }
+        RecordExpensePayment:
+            type: object
+            additionalProperties: false
+            required: [amount, paymentDate, method]
+            properties:
+                amount: { $ref: '#/components/schemas/JmdAmount' }
+                paymentDate: { type: string, format: date }
+                method: { type: string, minLength: 1, maxLength: 80 }
+                evidenceReference: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+        ExpenseCorrectionReason:
+            type: object
+            additionalProperties: false
+            required: [reason]
+            properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+        JmdAmount:
+            type: string
+            pattern: '^(?:0|[1-9][0-9]{0,31})\.[0-9]{2}$'
+            minLength: 4
+            maxLength: 35
+            examples: ['1250.00']
+        ExpenseStatus: { type: string, enum: [DRAFT, POSTED, VOIDED] }
+        PaymentStatus: { type: string, enum: [UNPAID, PARTIALLY_PAID, PAID] }
+        LifecycleEvent:
+            type: object
+            additionalProperties: false
+            required: [id, type, actorMembershipId, reason, createdAt]
+            properties:
+                id: { type: string, format: uuid }
+                type: { type: string, enum: [POSTED, VOIDED] }
+                actorMembershipId: { type: string, format: uuid }
+                reason: { type: [string, 'null'] }
+                createdAt: { type: string, format: date-time }
+        PaymentRecordedEvent:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    type,
+                    amount,
+                    paymentDate,
+                    method,
+                    evidenceReference,
+                    actorMembershipId,
+                    createdAt,
+                ]
+            properties:
+                id: { type: string, format: uuid }
+                type: { const: RECORDED }
+                amount: { $ref: '#/components/schemas/JmdAmount' }
+                paymentDate: { type: string, format: date }
+                method: { type: string }
+                evidenceReference: { type: [string, 'null'] }
+                actorMembershipId: { type: string, format: uuid }
+                createdAt: { type: string, format: date-time }
+        PaymentReversedEvent:
+            type: object
+            additionalProperties: false
+            required: [id, type, reversesEventId, reason, actorMembershipId, createdAt]
+            properties:
+                id: { type: string, format: uuid }
+                type: { const: REVERSED }
+                reversesEventId: { type: string, format: uuid }
+                reason: { type: string }
+                actorMembershipId: { type: string, format: uuid }
+                createdAt: { type: string, format: date-time }
+        Expense:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    categoryId,
+                    occurredOn,
+                    amount,
+                    currency,
+                    description,
+                    reference,
+                    supplierId,
+                    attribution,
+                    sourceReferences,
+                    status,
+                    paymentStatus,
+                    events,
+                    paymentEvents,
+                    recordedByMembershipId,
+                    createdAt,
+                    updatedAt,
+                ]
+            properties:
+                id: { type: string, format: uuid }
+                categoryId: { type: string, format: uuid }
+                occurredOn: { type: string, format: date }
+                amount: { $ref: '#/components/schemas/JmdAmount' }
+                currency: { const: JMD }
+                description: { type: string }
+                reference: { type: [string, 'null'] }
+                supplierId: { type: [string, 'null'], format: uuid }
+                attribution: { $ref: '#/components/schemas/Attribution' }
+                sourceReferences:
+                    { type: array, items: { $ref: '#/components/schemas/SourceReference' } }
+                status: { $ref: '#/components/schemas/ExpenseStatus' }
+                paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+                events: { type: array, items: { $ref: '#/components/schemas/LifecycleEvent' } }
+                paymentEvents:
+                    type: array
+                    items:
+                        oneOf:
+                            - { $ref: '#/components/schemas/PaymentRecordedEvent' }
+                            - { $ref: '#/components/schemas/PaymentReversedEvent' }
+                recordedByMembershipId: { type: string, format: uuid }
+                createdAt: { type: string, format: date-time }
+                updatedAt: { type: string, format: date-time }
+        ExpenseResponse:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/Expense' }
+        ExpenseListResponse:
+            type: object
+            additionalProperties: false
+            required: [data, meta]
+            properties:
+                data: { type: array, items: { $ref: '#/components/schemas/Expense' } }
+                meta:
+                    type: object
+                    additionalProperties: false
+                    required: [page, pageSize, totalItems, totalPages]
+                    properties:
+                        page: { type: integer, minimum: 1 }
+                        pageSize: { type: integer, minimum: 1, maximum: 100 }
+                        totalItems: { type: integer, minimum: 0 }
+                        totalPages: { type: integer, minimum: 0 }
+        Error:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+                error:
+                    type: object
+                    additionalProperties: false
+                    required: [code, message]
+                    properties:
+                        code: { type: string }
+                        message: { type: string }
+    responses:
+        ValidationError:
+            description: Invalid request input.
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        Unauthorized:
+            description: Authentication is required.
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        Forbidden:
+            description: The verified membership lacks expense management permission.
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        NotFound:
+            description: Expense is not visible in this organization or accessible farm.
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        ReferenceNotFound:
+            description: Category, supplier, farm, or receipt is not visible in this organization.
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        Conflict:
+            description: Lifecycle, payment balance, source uniqueness, or idempotency conflict.
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
