@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect } from '@playwright/test';
+import { organizationApi, signIn } from './finance-fixtures';
+import {
+    closeWebAuthDatabase,
+    createWebAuthFixture,
+    webAuthPrisma,
+} from '../../api/test/web-auth-fixture.js';
+
+test.afterEach(async () => {
+    await closeWebAuthDatabase();
+});
+
+test('creates a category, records farm and shared costs, and reconciles the summary', async ({
+    page,
+    request,
+}) => {
+    test.setTimeout(100_000);
+    const owner = await createWebAuthFixture();
+    const farm = await owner.addFarm('Expense Workflow Farm', 'EXP-WORKFLOW');
+    const api = await organizationApi(request, owner);
+    const occurredOn = '2026-12-01';
+    const categoryName = 'Browser ' + randomUUID().slice(0, 8);
+
+    await signIn(page, owner);
+    const organization = owner.organizationId;
+    await page.goto('/app/expense-categories?organization=' + organization);
+    await page.getByLabel('Category name', { exact: true }).fill(categoryName);
+    await page.getByRole('button', { name: 'Add category', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Expense category created.');
+    await expect(page.getByRole('table')).toContainText(categoryName);
+
+    const categoriesResponse = await api.get('expense-categories');
+    expect(categoriesResponse.ok()).toBe(true);
+    const categories = (await categoriesResponse.json()).data as {
+        id: string;
+        name: string;
+        isActive: boolean;
+    }[];
+    const category = categories.find((item) => item.name === categoryName);
+    expect(category).toMatchObject({ name: categoryName, isActive: true });
+
+    async function createAndPostExpense(input: {
+        description: string;
+        amount: string;
+        scope: 'FARM' | 'SHARED_UNALLOCATED';
+    }) {
+        await page.goto('/app/expenses/new?organization=' + organization);
+        await page.getByLabel('Category', { exact: true }).selectOption(category!.id);
+        await page.getByLabel('Date incurred', { exact: true }).fill(occurredOn);
+        await page.getByLabel('Description', { exact: true }).fill(input.description);
+        await page.getByLabel('Amount (JMD)', { exact: true }).fill(input.amount);
+        await page.getByLabel('Cost attribution', { exact: true }).selectOption(input.scope);
+        if (input.scope === 'FARM')
+            await page.getByLabel('Farm', { exact: true }).selectOption(farm.id);
+        await page.getByRole('button', { name: 'Create draft', exact: true }).click();
+        await expect(page.getByRole('status')).toContainText('Expense draft created.');
+        await page.getByRole('link', { name: 'Open expense', exact: true }).click();
+        await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
+        await page.getByRole('checkbox').check();
+        await page.getByRole('button', { name: 'Post expense', exact: true }).click();
+        await expect(page.getByRole('status')).toContainText('Expense posted.');
+        return new URL(page.url()).pathname.split('/').at(-1)!;
+    }
+
+    const farmExpenseId = await createAndPostExpense({
+        description: 'Farm fuel purchase',
+        amount: '125.25',
+        scope: 'FARM',
+    });
+    const sharedExpenseId = await createAndPostExpense({
+        description: 'Shared office supplies',
+        amount: '9.50',
+        scope: 'SHARED_UNALLOCATED',
+    });
+
+    const persisted = await webAuthPrisma().expense.findMany({
+        where: { organizationId: organization, id: { in: [farmExpenseId, sharedExpenseId] } },
+        orderBy: { description: 'asc' },
+    });
+    expect(persisted).toHaveLength(2);
+    expect(persisted).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({
+                id: farmExpenseId,
+                attribution: 'FARM',
+                farmId: farm.id,
+                status: 'POSTED',
+            }),
+            expect.objectContaining({
+                id: sharedExpenseId,
+                attribution: 'SHARED_UNALLOCATED',
+                farmId: null,
+                status: 'POSTED',
+            }),
+        ]),
+    );
+    expect(persisted.find((item) => item.id === farmExpenseId)!.amount.toString()).toBe('125.25');
+    expect(persisted.find((item) => item.id === sharedExpenseId)!.amount.toString()).toBe('9.5');
+
+    const summaryResponse = await api.get(
+        'expenses/summary?occurredFrom=' + occurredOn + '&occurredTo=' + occurredOn,
+    );
+    expect(summaryResponse.ok()).toBe(true);
+    const summary = (await summaryResponse.json()).data;
+    expect(summary).toMatchObject({
+        totalPosted: '134.75',
+        farmAttributedTotal: '125.25',
+        sharedUnallocatedTotal: '9.50',
+    });
+
+    await page.goto(
+        '/app/expenses/summary?organization=' +
+            organization +
+            '&occurredFrom=' +
+            occurredOn +
+            '&occurredTo=' +
+            occurredOn,
+    );
+    const totals = page.getByRole('region', { name: 'Posted cost totals' });
+    await expect(totals).toContainText('JMD 134.75');
+    await expect(totals).toContainText('JMD 125.25');
+    await expect(totals).toContainText('JMD 9.50');
+    await expect(page.getByRole('heading', { name: 'Farm attributed costs' })).toBeVisible();
+    await expect(page.getByRole('main')).toContainText('Expense Workflow Farm');
+});
