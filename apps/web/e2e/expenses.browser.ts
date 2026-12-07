@@ -19,8 +19,6 @@ test('creates a category, records farm and shared costs, and reconciles the summ
     const owner = await createWebAuthFixture();
     const farm = await owner.addFarm('Expense Workflow Farm', 'EXP-WORKFLOW');
     const api = await organizationApi(request, owner);
-    const clientErrors: string[] = [];
-    page.on('pageerror', (error) => clientErrors.push(error.message));
     const occurredOn = '2026-12-01';
     const categoryName = 'Browser ' + randomUUID().slice(0, 8);
 
@@ -61,11 +59,13 @@ test('creates a category, records farm and shared costs, and reconciles the summ
                 `Expense form did not render at ${page.url()}: ${pageText.slice(0, 800)}`,
             );
         }
+        // Change the controlled attribution field before filling uncontrolled fields;
+        // changing it rerenders this form and resets those fields to their defaults.
+        await page.locator('select[name="scope"]').selectOption(input.scope);
         await categorySelect.selectOption(category!.id);
         await page.getByLabel('Date incurred', { exact: true }).fill(occurredOn);
         await page.getByLabel('Description', { exact: true }).fill(input.description);
         await page.locator('input[name="amount"]').fill(input.amount);
-        await page.locator('select[name="scope"]').selectOption(input.scope);
         if (input.scope === 'FARM')
             await page.locator('select[name="farmId"]').selectOption(farm.id);
         const formState = await page
@@ -101,39 +101,7 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         expect(response.ok(), `Expense server action returned HTTP ${response.status()}`).toBe(
             true,
         );
-        try {
-            await expect(page.getByRole('status')).toContainText('Expense draft created.', {
-                timeout: 15_000,
-            });
-        } catch {
-            const alert = await page
-                .getByRole('alert')
-                .innerText()
-                .catch(() => 'No user-facing error was rendered');
-            const body = await page
-                .locator('body')
-                .innerText()
-                .catch(() => 'Page content unavailable');
-            const controls = await page
-                .locator('form:has(select[name="categoryId"])')
-                .evaluate((form: HTMLFormElement) =>
-                    Array.from(form.elements)
-                        .filter(
-                            (control): control is HTMLInputElement | HTMLSelectElement =>
-                                control instanceof HTMLInputElement ||
-                                control instanceof HTMLSelectElement,
-                        )
-                        .map((control) => ({ name: control.name, value: control.value })),
-                );
-            throw new Error(
-                `Expense draft creation failed at ${page.url()}: ${alert}; button: ${await page
-                    .getByRole('button', { name: /create draft|saving/i })
-                    .innerText()
-                    .catch(
-                        () => 'button unavailable',
-                    )}; errors: ${clientErrors.join(' | ') || 'none'}; controls: ${JSON.stringify(controls)}; page: ${body.slice(0, 800)}`,
-            );
-        }
+        await expect(page.getByRole('status')).toContainText('Expense draft created.');
         await page.getByRole('link', { name: 'Open expense', exact: true }).click();
         await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
         await page.getByRole('checkbox').check();
