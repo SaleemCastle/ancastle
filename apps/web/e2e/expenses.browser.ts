@@ -66,23 +66,27 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         await page.locator('select[name="scope"]').selectOption(input.scope);
         if (input.scope === 'FARM')
             await page.locator('select[name="farmId"]').selectOption(farm.id);
-        const formState = await page.locator('form').evaluate((form: HTMLFormElement) => {
-            const controls = Array.from(form.elements).filter(
-                (control): control is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
-                    control instanceof HTMLInputElement ||
-                    control instanceof HTMLSelectElement ||
-                    control instanceof HTMLTextAreaElement,
-            );
-            return {
-                valid: form.checkValidity(),
-                invalid: controls
-                    .filter((control) => !control.checkValidity())
-                    .map((control) => ({
-                        name: control.name,
-                        message: control.validationMessage,
-                    })),
-            };
-        });
+        const formState = await page
+            .locator('form:has(select[name="categoryId"])')
+            .evaluate((form: HTMLFormElement) => {
+                const controls = Array.from(form.elements).filter(
+                    (
+                        control,
+                    ): control is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+                        control instanceof HTMLInputElement ||
+                        control instanceof HTMLSelectElement ||
+                        control instanceof HTMLTextAreaElement,
+                );
+                return {
+                    valid: form.checkValidity(),
+                    invalid: controls
+                        .filter((control) => !control.checkValidity())
+                        .map((control) => ({
+                            name: control.name,
+                            message: control.validationMessage,
+                        })),
+                };
+            });
         expect(formState, JSON.stringify(formState)).toMatchObject({ valid: true, invalid: [] });
         const actionResponse = page.waitForResponse(
             (response) =>
@@ -92,7 +96,9 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         );
         await page.getByRole('button', { name: 'Create draft', exact: true }).click();
         const response = await actionResponse;
-        expect(response.ok(), `Expense server action returned HTTP ${response.status()}`).toBe(true);
+        expect(response.ok(), `Expense server action returned HTTP ${response.status()}`).toBe(
+            true,
+        );
         try {
             await expect(page.getByRole('status')).toContainText('Expense draft created.', {
                 timeout: 15_000,
