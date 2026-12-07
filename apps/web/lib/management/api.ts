@@ -101,6 +101,16 @@ const messages: Record<string, string> = {
     INVOICE_AMOUNT_EXCEEDED:
         'The outstanding invoice balance changed. Reload balances and review the amounts.',
     INVOICE_NOT_FOUND: 'An invoice is unavailable. Reload balances and choose again.',
+    EXPENSE_NOT_FOUND: 'This expense is unavailable.',
+    EXPENSE_CATEGORY_NOT_FOUND: 'This expense category is unavailable.',
+    EXPENSE_CATEGORY_NAME_EXISTS: 'An expense category with this name already exists.',
+    EXPENSE_NOT_DRAFT: 'Only draft expenses can be changed. Reload the expense.',
+    EXPENSE_NOT_POSTED: 'This action requires a posted expense. Reload the expense.',
+    EXPENSE_PAYMENTS_ACTIVE: 'Reverse active payment events before voiding this expense.',
+    EXPENSE_PAYMENT_OVER_AMOUNT: 'The payment exceeds the remaining expense balance.',
+    EXPENSE_PAYMENT_EVENT_NOT_FOUND: 'This payment event is unavailable.',
+    EXPENSE_PAYMENT_ALREADY_REVERSED: 'This payment has already been reversed.',
+    EXPENSE_PROVENANCE_ALREADY_LINKED: 'This feed usage is already linked to the receipt.',
     ORDER_LINE_LIMIT_REACHED: 'This order has reached its line limit.',
     CUSTOMER_INACTIVE: 'Choose an active customer before saving this draft.',
     SALES_PRODUCT_INACTIVE:
