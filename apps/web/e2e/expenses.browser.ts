@@ -29,7 +29,7 @@ test('creates a category, records farm and shared costs, and reconciles the summ
     await page.getByRole('button', { name: 'Add category', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('Expense category created.');
     await page.reload();
-    await expect(page.getByRole('table')).toContainText(categoryName);
+    await expect(page.getByLabel('Name for ' + categoryName)).toHaveValue(categoryName);
 
     const categoriesResponse = await api.get('expense-categories');
     expect(categoriesResponse.ok()).toBe(true);
