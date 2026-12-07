@@ -445,7 +445,7 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
     await request(app.getHttpServer())
       .get(basePath())
       .set('Authorization', bearer(staffToken))
-      .expect(403);
+      .expect(401);
     await db.user.update({
       where: { id: staffUserId },
       data: { isActive: true },
