@@ -1,0 +1,463 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { HttpExceptionFilter } from '../../common/filters/http-exception.filter.js';
+import { DatabaseModule } from '../../database/database.module.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { temporaryDatabase } from '../../test/temporary-database.js';
+import { TokenService } from '../auth/token.service.js';
+import { ExpensesModule } from './expenses.module.js';
+
+describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
+  let database: Awaited<ReturnType<typeof temporaryDatabase>>;
+  let app: INestApplication;
+  let organizationId: string;
+  let foreignOrganizationId: string;
+  let categoryId: string;
+  let foreignCategoryId: string;
+  let supplierId: string;
+  let farmId: string;
+  let unassignedFarmId: string;
+  let foreignFarmId: string;
+  let receiptMovementId: string;
+  let adminToken: string;
+  let managerToken: string;
+  let staffToken: string;
+  let adminMembershipId: string;
+  let adminUserId: string;
+  let staffMembershipId: string;
+  let staffUserId: string;
+
+  beforeAll(async () => {
+    vi.stubEnv('JWT_SECRET', 'expense-api-test-secret');
+    database = await temporaryDatabase();
+    const db = database.prisma;
+    organizationId = randomUUID();
+    foreignOrganizationId = randomUUID();
+    adminUserId = randomUUID();
+    const managerUserId = randomUUID();
+    staffUserId = randomUUID();
+    adminMembershipId = randomUUID();
+    const managerMembershipId = randomUUID();
+    staffMembershipId = randomUUID();
+    const foreignAdminMembershipId = randomUUID();
+    farmId = randomUUID();
+    unassignedFarmId = randomUUID();
+    foreignFarmId = randomUUID();
+
+    await db.organization.createMany({
+      data: [
+        { id: organizationId, name: 'Expense API A', slug: organizationId },
+        {
+          id: foreignOrganizationId,
+          name: 'Expense API B',
+          slug: foreignOrganizationId,
+        },
+      ],
+    });
+    await db.user.createMany({
+      data: [adminUserId, managerUserId, staffUserId].map((id) => ({
+        id,
+        email: `${id}@example.com`,
+        passwordHash: 'unused',
+      })),
+    });
+    await db.organizationMembership.createMany({
+      data: [
+        {
+          id: adminMembershipId,
+          organizationId,
+          userId: adminUserId,
+          role: 'ADMIN',
+        },
+        {
+          id: managerMembershipId,
+          organizationId,
+          userId: managerUserId,
+          role: 'MANAGER',
+        },
+        {
+          id: staffMembershipId,
+          organizationId,
+          userId: staffUserId,
+          role: 'STAFF',
+        },
+        {
+          id: foreignAdminMembershipId,
+          organizationId: foreignOrganizationId,
+          userId: adminUserId,
+          role: 'ADMIN',
+        },
+      ],
+    });
+    await db.farm.createMany({
+      data: [
+        { id: farmId, organizationId, code: 'F1', name: 'Assigned farm' },
+        {
+          id: unassignedFarmId,
+          organizationId,
+          code: 'F2',
+          name: 'Unassigned farm',
+        },
+        {
+          id: foreignFarmId,
+          organizationId: foreignOrganizationId,
+          code: 'F1',
+          name: 'Foreign farm',
+        },
+      ],
+    });
+    await db.farmAccessAssignment.createMany({
+      data: [managerMembershipId, staffMembershipId].map((membershipId) => ({
+        organizationId,
+        membershipId,
+        farmId,
+      })),
+    });
+    const category = await db.expenseCategory.create({
+      data: { organizationId, name: 'Feed purchase' },
+    });
+    categoryId = category.id;
+    const foreignCategory = await db.expenseCategory.create({
+      data: { organizationId: foreignOrganizationId, name: 'Foreign category' },
+    });
+    foreignCategoryId = foreignCategory.id;
+    const supplier = await db.supplier.create({
+      data: { organizationId, code: 'SUP-001', name: 'Feed Supplier' },
+    });
+    supplierId = supplier.id;
+    const inventoryItem = await db.inventoryItem.create({
+      data: {
+        organizationId,
+        code: 'FEED-001',
+        name: 'Layer feed',
+        unit: 'KG',
+        category: 'FEED',
+      },
+    });
+    const receipt = await db.inventoryMovement.create({
+      data: {
+        organizationId,
+        farmId,
+        inventoryItemId: inventoryItem.id,
+        actorUserId: adminUserId,
+        quantity: '25.000',
+        reason: 'RECEIPT',
+        occurredAt: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    receiptMovementId = receipt.id;
+
+    const testingModule = await Test.createTestingModule({
+      imports: [DatabaseModule, ExpensesModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(db)
+      .compile();
+    const tokenService = testingModule.get(TokenService);
+    adminToken = await tokenService.createAccessToken(
+      adminUserId,
+      `${adminUserId}@example.com`,
+    );
+    managerToken = await tokenService.createAccessToken(
+      managerUserId,
+      `${managerUserId}@example.com`,
+    );
+    staffToken = await tokenService.createAccessToken(
+      staffUserId,
+      `${staffUserId}@example.com`,
+    );
+    app = testingModule.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalFilters(new HttpExceptionFilter());
+    await app.init();
+  }, 120_000);
+
+  afterAll(async () => {
+    await app?.close();
+    await database?.dispose();
+    vi.unstubAllEnvs();
+  });
+
+  const basePath = (organization = organizationId) =>
+    `/api/organizations/${organization}/expenses`;
+  const bearer = (token: string) => `Bearer ${token}`;
+  const createBody = () => ({
+    categoryId,
+    occurredOn: '2026-12-01',
+    amount: '100.00',
+    description: 'Feed purchase at receipt',
+    reference: 'INV-1',
+    supplierId,
+    attribution: { scope: 'FARM', farmId },
+    sourceReferences: [
+      { type: 'INVENTORY_RECEIPT', inventoryMovementId: receiptMovementId },
+    ],
+  });
+
+  it('records, edits, posts, pays, reverses, and voids with exact append-only history', async () => {
+    const createKey = randomUUID();
+    const created = await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', createKey)
+      .send(createBody())
+      .expect(201);
+    const expenseId = created.body.data.id as string;
+    expect(created.body.data).toMatchObject({
+      amount: '100.00',
+      currency: 'JMD',
+      status: 'DRAFT',
+      paymentStatus: 'UNPAID',
+      supplierId,
+      attribution: { scope: 'FARM', farmId },
+      sourceReferences: [
+        { type: 'INVENTORY_RECEIPT', inventoryMovementId: receiptMovementId },
+      ],
+    });
+    expect(created.body.data).not.toHaveProperty('organizationId');
+    const replay = await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', createKey)
+      .send(createBody())
+      .expect(201);
+    expect(replay.body.data.id).toBe(expenseId);
+    await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send(createBody())
+      .expect(409)
+      .expect(({ body }) => {
+        expect(body.error.code).toBe('EXPENSE_SOURCE_ALREADY_RECORDED');
+      });
+
+    await request(app.getHttpServer())
+      .patch(`${basePath()}/${expenseId}/draft`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ amount: '125.25', reference: null })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.amount).toBe('125.25');
+        expect(body.data.reference).toBeNull();
+        expect(body.data.status).toBe('DRAFT');
+      });
+
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/post`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({})
+      .expect(201)
+      .expect(({ body }) => {
+        expect(body.data.status).toBe('POSTED');
+        expect(
+          body.data.events.map((event: { type: string }) => event.type),
+        ).toEqual(['POSTED']);
+      });
+
+    const partial = await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/payments`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({
+        amount: '50.00',
+        paymentDate: '2026-12-02',
+        method: 'Bank transfer',
+        evidenceReference: 'BANK-001',
+      })
+      .expect(201);
+    expect(partial.body.data.paymentStatus).toBe('PARTIALLY_PAID');
+    const firstPaymentId = partial.body.data.paymentEvents[0].id as string;
+
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/payments`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ amount: '75.26', paymentDate: '2026-12-02', method: 'Cash' })
+      .expect(409);
+
+    const paid = await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/payments`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ amount: '75.25', paymentDate: '2026-12-03', method: 'Cash' })
+      .expect(201);
+    expect(paid.body.data.paymentStatus).toBe('PAID');
+    const secondPayment = paid.body.data.paymentEvents.find(
+      (event: { amount?: string }) => event.amount === '75.25',
+    );
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/void`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ reason: 'Correct this purchase' })
+      .expect(409);
+
+    const reversed = await request(app.getHttpServer())
+      .post(
+        `${basePath()}/${expenseId}/payment-events/${secondPayment.id}/reverse`,
+      )
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ reason: 'Entered against the wrong expense' })
+      .expect(201);
+    expect(reversed.body.data.paymentStatus).toBe('PARTIALLY_PAID');
+    await request(app.getHttpServer())
+      .post(
+        `${basePath()}/${expenseId}/payment-events/${firstPaymentId}/reverse`,
+      )
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ reason: 'Supplier payment was returned' })
+      .expect(201)
+      .expect(({ body }) => expect(body.data.paymentStatus).toBe('UNPAID'));
+
+    const voided = await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/void`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ reason: 'Correct this purchase' })
+      .expect(201);
+    expect(voided.body.data.status).toBe('VOIDED');
+    expect(
+      voided.body.data.events.map((event: { type: string }) => event.type),
+    ).toEqual(['POSTED', 'VOIDED']);
+    expect(voided.body.data.paymentEvents).toHaveLength(4);
+    expect(voided.body.data.sourceReferences).toHaveLength(1);
+  }, 120_000);
+
+  it('keeps shared costs unallocated and limits farm expense visibility to assigned farms', async () => {
+    const inaccessible = await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(adminToken))
+      .set('idempotency-key', randomUUID())
+      .send({
+        ...createBody(),
+        attribution: { scope: 'FARM', farmId: unassignedFarmId },
+        sourceReferences: [],
+      })
+      .expect(201);
+    const shared = await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({
+        categoryId,
+        occurredOn: '2026-12-04',
+        amount: '20.00',
+        description: 'Shared utilities',
+        attribution: { scope: 'SHARED_UNALLOCATED' },
+      })
+      .expect(201);
+    expect(shared.body.data.attribution).toEqual({
+      scope: 'SHARED_UNALLOCATED',
+    });
+
+    const listed = await request(app.getHttpServer())
+      .get(basePath())
+      .set('Authorization', bearer(managerToken))
+      .query({ page: 1, pageSize: 100, paymentStatus: 'UNPAID' })
+      .expect(200);
+    const listedIds = listed.body.data.map(
+      (expense: { id: string }) => expense.id,
+    );
+    expect(listedIds).toContain(shared.body.data.id);
+    expect(listedIds).not.toContain(inaccessible.body.data.id);
+    await request(app.getHttpServer())
+      .get(`${basePath()}/${inaccessible.body.data.id}`)
+      .set('Authorization', bearer(managerToken))
+      .expect(404);
+  }, 120_000);
+
+  it('enforces tenant and membership permissions, farm access, strict ownership, and idempotency keys', async () => {
+    const localExpense = await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ ...createBody(), sourceReferences: [] })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(staffToken))
+      .set('idempotency-key', randomUUID())
+      .send({ ...createBody(), sourceReferences: [] })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .send({ ...createBody(), sourceReferences: [] })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ ...createBody(), organizationId: foreignOrganizationId })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({
+        ...createBody(),
+        categoryId: foreignCategoryId,
+        sourceReferences: [],
+      })
+      .expect(404);
+    await request(app.getHttpServer())
+      .get(basePath(foreignOrganizationId))
+      .set('Authorization', bearer(adminToken))
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(`${basePath()}/${localExpense.body.data.id}`)
+      .set('Authorization', bearer(staffToken))
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(`${basePath()}/not-a-uuid`)
+      .set('Authorization', bearer(managerToken))
+      .expect(400);
+    await request(app.getHttpServer()).get(basePath()).expect(401);
+  }, 120_000);
+
+  it('rejects previously issued staff tokens after membership, user, or organization deactivation', async () => {
+    const db = database.prisma;
+    await db.organizationMembership.update({
+      where: { id: staffMembershipId },
+      data: { isActive: false },
+    });
+    await request(app.getHttpServer())
+      .get(basePath())
+      .set('Authorization', bearer(staffToken))
+      .expect(403);
+    await db.organizationMembership.update({
+      where: { id: staffMembershipId },
+      data: { isActive: true },
+    });
+
+    await db.user.update({
+      where: { id: staffUserId },
+      data: { isActive: false },
+    });
+    await request(app.getHttpServer())
+      .get(basePath())
+      .set('Authorization', bearer(staffToken))
+      .expect(403);
+    await db.user.update({
+      where: { id: staffUserId },
+      data: { isActive: true },
+    });
+
+    await db.organization.update({
+      where: { id: organizationId },
+      data: { isActive: false },
+    });
+    await request(app.getHttpServer())
+      .get(basePath())
+      .set('Authorization', bearer(staffToken))
+      .expect(403);
+  }, 120_000);
+});

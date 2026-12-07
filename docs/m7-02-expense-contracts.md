@@ -39,6 +39,14 @@ expense responses and omitted from write requests.
   are server-derived from persisted events. Payment commands are valid only for
   posted expenses, and the server must reject active payment totals above the
   posted expense amount.
+- OWNER, ADMIN, and MANAGER may create and edit drafts, post or void expenses,
+  and record or reverse expense-payment events. STAFF may read expenses only.
+- A posted expense with active payment events cannot be voided until every
+  active payment event has been reversed. Reversal events remain visible in the
+  expense history; they do not remove the original record.
+- Inventory receipt source references can be added only while an expense is a
+  draft, are append-only, and require the same accessible farm as the expense.
+  Once a receipt is linked, farm attribution cannot be changed.
 
 ## Filters and responses
 
@@ -61,3 +69,10 @@ such as preventing overpayment.
 - Validation: category create/update/archive/query schemas; expense
   create/draft-update/post/void/payment-record/payment-reversal/query schemas;
   and strict response schemas.
+
+## Authorization and voiding constraints
+
+The approved role matrix is OWNER/ADMIN/MANAGER read and manage, with STAFF
+read-only. Payment events can only be reversed while their expense is POSTED;
+therefore all active payment events must be reversed before the posted expense
+can be voided.
