@@ -22,6 +22,8 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
   let unassignedFarmId: string;
   let foreignFarmId: string;
   let receiptMovementId: string;
+  let feedUsageId: string;
+  let flockId: string;
   let adminToken: string;
   let managerToken: string;
   let staffToken: string;
@@ -149,6 +151,41 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
       },
     });
     receiptMovementId = receipt.id;
+    const flock = await db.flock.create({
+      data: {
+        organizationId,
+        farmId,
+        code: 'FL-001',
+        name: 'Layer flock',
+        placementDate: new Date('2026-11-01T00:00:00.000Z'),
+        startingBirdCount: 100,
+      },
+    });
+    flockId = flock.id;
+    const usageMovement = await db.inventoryMovement.create({
+      data: {
+        organizationId,
+        farmId,
+        inventoryItemId: inventoryItem.id,
+        actorUserId: adminUserId,
+        quantity: '-2.500',
+        reason: 'ISSUE',
+        occurredAt: new Date('2026-12-02T00:00:00.000Z'),
+      },
+    });
+    const usage = await db.feedUsage.create({
+      data: {
+        organizationId,
+        farmId,
+        flockId,
+        inventoryItemId: inventoryItem.id,
+        actorUserId: adminUserId,
+        inventoryMovementId: usageMovement.id,
+        quantity: '2.500',
+        occurredAt: new Date('2026-12-02T00:00:00.000Z'),
+      },
+    });
+    feedUsageId = usage.id;
 
     const testingModule = await Test.createTestingModule({
       imports: [DatabaseModule, ExpensesModule],
@@ -259,6 +296,105 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
           body.data.events.map((event: { type: string }) => event.type),
         ).toEqual(['POSTED']);
       });
+
+    const expenseCount = await database.prisma.expense.count({
+      where: { organizationId },
+    });
+    const movementCount = await database.prisma.inventoryMovement.count({
+      where: { organizationId },
+    });
+    const provenanceKey = randomUUID();
+    const provenanceBody = {
+      inventoryMovementId: receiptMovementId,
+      feedUsageId,
+    };
+    const linked = await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/feed-usage-provenance`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', provenanceKey)
+      .send(provenanceBody)
+      .expect(201);
+    expect(linked.body.data).toMatchObject({
+      classification: 'QUANTITY_PROVENANCE_ONLY',
+      inventoryMovementId: receiptMovementId,
+      feedUsageId,
+      flockId,
+      quantity: '2.500',
+      unit: 'KG',
+      isReversed: false,
+    });
+    expect(linked.body.data).not.toHaveProperty('amount');
+    const provenanceReplay = await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/feed-usage-provenance`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', provenanceKey)
+      .send(provenanceBody)
+      .expect(201);
+    expect(provenanceReplay.body.data).toEqual(linked.body.data);
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/feed-usage-provenance`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send(provenanceBody)
+      .expect(409)
+      .expect(({ body }) => {
+        expect(body.error.code).toBe('EXPENSE_PROVENANCE_ALREADY_LINKED');
+      });
+    const provenanceList = await request(app.getHttpServer())
+      .get(`${basePath()}/${expenseId}/feed-usage-provenance`)
+      .set('Authorization', bearer(staffToken))
+      .expect(200);
+    expect(provenanceList.body.data).toEqual([linked.body.data]);
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${expenseId}/feed-usage-provenance`)
+      .set('Authorization', bearer(staffToken))
+      .set('idempotency-key', randomUUID())
+      .send(provenanceBody)
+      .expect(403);
+    expect(
+      await database.prisma.expense.count({ where: { organizationId } }),
+    ).toBe(expenseCount);
+    expect(
+      await database.prisma.inventoryMovement.count({
+        where: { organizationId },
+      }),
+    ).toBe(movementCount);
+    const expenseAfterLink = await database.prisma.expense.findFirstOrThrow({
+      where: { organizationId, id: expenseId },
+    });
+    expect(expenseAfterLink.amount.toFixed(2)).toBe('125.25');
+    const originalUsage = await database.prisma.feedUsage.findUniqueOrThrow({
+      where: { id: feedUsageId },
+    });
+    const reversalMovement = await database.prisma.inventoryMovement.create({
+      data: {
+        organizationId,
+        farmId,
+        inventoryItemId: originalUsage.inventoryItemId,
+        actorUserId: adminUserId,
+        quantity: '2.500',
+        reason: 'ADJUSTMENT',
+        occurredAt: new Date('2026-12-03T00:00:00.000Z'),
+      },
+    });
+    await database.prisma.feedUsage.create({
+      data: {
+        organizationId,
+        farmId,
+        flockId: originalUsage.flockId,
+        inventoryItemId: originalUsage.inventoryItemId,
+        actorUserId: adminUserId,
+        inventoryMovementId: reversalMovement.id,
+        quantity: originalUsage.quantity,
+        reversesUsageId: originalUsage.id,
+        occurredAt: reversalMovement.occurredAt,
+      },
+    });
+    const reversedProvenance = await request(app.getHttpServer())
+      .get(`${basePath()}/${expenseId}/feed-usage-provenance`)
+      .set('Authorization', bearer(managerToken))
+      .expect(200);
+    expect(reversedProvenance.body.data[0].isReversed).toBe(true);
 
     const partial = await request(app.getHttpServer())
       .post(`${basePath()}/${expenseId}/payments`)

@@ -1,6 +1,7 @@
 localResources:
     collections:
         - ../postman/collections/Expense Categories
+        - ../postman/collections/Expense Cost Provenance
     specs:
         - ../postman/specs/expense-categories.yaml
         - ../postman/specs/expenses.yaml

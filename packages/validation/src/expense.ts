@@ -1,9 +1,12 @@
 import {
     EXPENSE_PAYMENT_STATUSES,
     EXPENSE_STATUSES,
+    INVENTORY_UNITS,
     type Expense,
     type ExpenseAttribution,
     type ExpenseCategory,
+    type ExpenseFeedUsageProvenance,
+    type ExpenseFeedUsageProvenanceListResponse,
     type ExpenseLifecycleEvent,
     type ExpensePaymentEvent,
     type ExpenseSourceReference,
@@ -118,6 +121,34 @@ export const recordExpensePaymentSchema = z
 export const reverseExpensePaymentSchema = z
     .object({ reason: z.string().trim().min(1).max(500) })
     .strict();
+
+export const linkFeedUsageProvenanceSchema = z
+    .object({ inventoryMovementId: id, feedUsageId: id })
+    .strict();
+
+export const expenseFeedUsageProvenanceSchema = z
+    .object({
+        classification: z.literal('QUANTITY_PROVENANCE_ONLY'),
+        inventoryMovementId: id,
+        feedUsageId: id,
+        inventoryItemId: id,
+        flockId: id,
+        quantity: z.string().regex(/^(?:0|[1-9]\d{0,14})\.\d{3}$/),
+        unit: z.enum(INVENTORY_UNITS),
+        occurredAt: instant,
+        isReversed: z.boolean(),
+        actorMembershipId: id,
+        createdAt: instant,
+    })
+    .strict() satisfies z.ZodType<ExpenseFeedUsageProvenance>;
+
+export const expenseFeedUsageProvenanceQuerySchema = paginationQuerySchema.strict();
+export const expenseFeedUsageProvenanceResponseSchema = z
+    .object({ data: expenseFeedUsageProvenanceSchema })
+    .strict();
+export const expenseFeedUsageProvenanceListResponseSchema = z
+    .object({ data: z.array(expenseFeedUsageProvenanceSchema), meta: paginationMetaSchema })
+    .strict() satisfies z.ZodType<ExpenseFeedUsageProvenanceListResponse>;
 
 export const expenseQuerySchema = paginationQuerySchema
     .extend({
@@ -235,5 +266,7 @@ export type UpdateDraftExpenseInput = z.infer<typeof updateDraftExpenseSchema>;
 export type VoidExpenseInput = z.infer<typeof voidExpenseSchema>;
 export type RecordExpensePaymentInput = z.infer<typeof recordExpensePaymentSchema>;
 export type ReverseExpensePaymentInput = z.infer<typeof reverseExpensePaymentSchema>;
+export type LinkFeedUsageProvenanceInput = z.infer<typeof linkFeedUsageProvenanceSchema>;
+export type ExpenseFeedUsageProvenanceQuery = z.infer<typeof expenseFeedUsageProvenanceQuerySchema>;
 export type ExpenseRequestHeaders = z.infer<typeof expenseRequestHeadersSchema>;
 export type ExpenseQuery = z.infer<typeof expenseQuerySchema>;

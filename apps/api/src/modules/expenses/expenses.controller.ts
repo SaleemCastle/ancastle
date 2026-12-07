@@ -9,10 +9,16 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import type { ExpenseListResponse, ExpenseResponse } from '@ancastle/types';
+import type {
+  ExpenseFeedUsageProvenanceListResponse,
+  ExpenseListResponse,
+  ExpenseResponse,
+} from '@ancastle/types';
 import {
   createExpenseSchema,
+  expenseFeedUsageProvenanceQuerySchema,
   expenseQuerySchema,
+  linkFeedUsageProvenanceSchema,
   postExpenseSchema,
   recordExpensePaymentSchema,
   resourceIdSchema,
@@ -20,7 +26,9 @@ import {
   updateDraftExpenseSchema,
   voidExpenseSchema,
   type CreateExpenseInput,
+  type ExpenseFeedUsageProvenanceQuery,
   type ExpenseQuery,
+  type LinkFeedUsageProvenanceInput,
   type RecordExpensePaymentInput,
   type ReverseExpensePaymentInput,
   type UpdateDraftExpenseInput,
@@ -43,6 +51,36 @@ import { ExpensesService } from './expenses.service.js';
 @OrganizationParam()
 export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}
+
+  @Get(':expenseId/feed-usage-provenance')
+  @RequirePermissions(Permission.EXPENSE_READ)
+  listFeedUsageProvenance(
+    @CurrentOrganization() context: OrganizationContext,
+    @Param('expenseId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Query(new ZodValidationPipe(expenseFeedUsageProvenanceQuerySchema))
+    query: ExpenseFeedUsageProvenanceQuery,
+  ): Promise<ExpenseFeedUsageProvenanceListResponse> {
+    return this.expenses.listFeedUsageProvenance(context, id, query);
+  }
+
+  @Post(':expenseId/feed-usage-provenance')
+  @RequirePermissions(Permission.EXPENSE_MANAGE)
+  async linkFeedUsageProvenance(
+    @CurrentOrganization() context: OrganizationContext,
+    @Param('expenseId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Body(new ZodValidationPipe(linkFeedUsageProvenanceSchema))
+    input: LinkFeedUsageProvenanceInput,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return {
+      data: await this.expenses.linkFeedUsageProvenance(
+        context,
+        id,
+        input,
+        key,
+      ),
+    };
+  }
 
   @Get()
   @RequirePermissions(Permission.EXPENSE_READ)

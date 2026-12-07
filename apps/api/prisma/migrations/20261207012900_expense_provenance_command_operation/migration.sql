@@ -1,0 +1,1 @@
+ALTER TYPE "ExpenseCommandOperation" ADD VALUE 'LINK_FEED_USAGE_PROVENANCE';

@@ -21,6 +21,26 @@ export interface ExpenseSourceReference {
     inventoryMovementId: string;
 }
 
+/** This link preserves purchase-to-usage provenance only; it carries no JMD value. */
+export interface ExpenseFeedUsageProvenance {
+    classification: 'QUANTITY_PROVENANCE_ONLY';
+    inventoryMovementId: string;
+    feedUsageId: string;
+    inventoryItemId: string;
+    flockId: string;
+    quantity: string;
+    unit: 'EACH' | 'KG' | 'G' | 'L' | 'ML';
+    occurredAt: string;
+    isReversed: boolean;
+    actorMembershipId: string;
+    createdAt: string;
+}
+
+export interface ExpenseFeedUsageProvenanceListResponse {
+    data: ExpenseFeedUsageProvenance[];
+    meta: { page: number; pageSize: number; totalItems: number; totalPages: number };
+}
+
 export interface ExpenseLifecycleEvent {
     id: string;
     type: 'POSTED' | 'VOIDED';

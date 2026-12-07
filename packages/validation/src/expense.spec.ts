@@ -6,9 +6,13 @@ import {
     expenseAmountSchema,
     expenseCategorySchema,
     expenseCategoryQuerySchema,
+    expenseFeedUsageProvenanceListResponseSchema,
+    expenseFeedUsageProvenanceQuerySchema,
     expenseQuerySchema,
     expenseSchema,
     expenseRequestHeadersSchema,
+    expenseFeedUsageProvenanceSchema,
+    linkFeedUsageProvenanceSchema,
     postExpenseSchema,
     recordExpensePaymentSchema,
     reverseExpensePaymentSchema,
@@ -199,5 +203,41 @@ describe('expense contracts', () => {
         });
         expect(expenseSchema.safeParse({ ...output, amount: 1234.5 }).success).toBe(false);
         expect(expenseSchema.safeParse({ ...output, paidAmount: '0.00' }).success).toBe(false);
+    });
+
+    it('keeps feed usage provenance quantity-only and validates receipt links strictly', () => {
+        const linkInput = { inventoryMovementId: id, feedUsageId: farmId };
+        expect(linkFeedUsageProvenanceSchema.parse(linkInput)).toEqual(linkInput);
+        expect(
+            linkFeedUsageProvenanceSchema.safeParse({ ...linkInput, amount: '1.00' }).success,
+        ).toBe(false);
+
+        const link = {
+            classification: 'QUANTITY_PROVENANCE_ONLY',
+            inventoryMovementId: id,
+            feedUsageId: farmId,
+            inventoryItemId: id,
+            flockId: farmId,
+            quantity: '2.500',
+            unit: 'KG',
+            occurredAt: '2026-12-06T12:00:00.000Z',
+            isReversed: false,
+            actorMembershipId: id,
+            createdAt: '2026-12-06T12:01:00.000Z',
+        };
+        expect(expenseFeedUsageProvenanceSchema.parse(link)).toEqual(link);
+        expect(
+            expenseFeedUsageProvenanceSchema.safeParse({ ...link, amount: '125.25' }).success,
+        ).toBe(false);
+        expect(
+            expenseFeedUsageProvenanceSchema.safeParse({ ...link, quantity: '2.5001' }).success,
+        ).toBe(false);
+        expect(expenseFeedUsageProvenanceQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+        expect(
+            expenseFeedUsageProvenanceListResponseSchema.safeParse({
+                data: [link],
+                meta: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+            }).success,
+        ).toBe(true);
     });
 });

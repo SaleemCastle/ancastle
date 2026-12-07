@@ -7,6 +7,7 @@
 - A farm expense must reference a farm in the same organization. A `SHARED_UNALLOCATED` expense has no farm. Shared costs remain outside farm cost totals until a future approved allocation policy exists.
 - `ExpenseLifecycleEvent` records posting and voiding. `ExpensePaymentEvent` records receipts and linked reversals. Both histories are append-only; balances and payment state are derived from events.
 - `ExpenseSourceReference` can point to an inventory receipt only, and each receipt movement can be recognized by at most one expense. Inventory issue/consumption events do not create another expense.
+- `ExpenseFeedUsageProvenance` can explicitly associate a receipt already linked to a posted expense with an original same-farm/item feed usage and flock. It stores no monetary amount, is append-only, and does not split receipt value or expense totals.
 - `ExpenseCommandReceipt` stores organization-wide idempotency keys, request fingerprints, actor memberships and replay targets.
 
 ## Lifecycle and recognition

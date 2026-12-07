@@ -5,11 +5,15 @@ import type {
   ExpenseAttribution,
   ExpenseListResponse,
   ExpensePaymentStatus,
+  ExpenseFeedUsageProvenance,
+  ExpenseFeedUsageProvenanceListResponse,
 } from '@ancastle/types';
 import {
   expenseIdempotencyKeySchema,
   type CreateExpenseInput,
   type ExpenseQuery,
+  type ExpenseFeedUsageProvenanceQuery,
+  type LinkFeedUsageProvenanceInput,
   type RecordExpensePaymentInput,
   type ReverseExpensePaymentInput,
   type UpdateDraftExpenseInput,
@@ -42,6 +46,18 @@ type ExpenseRecord = Prisma.ExpenseGetPayload<{
   include: typeof includeExpense;
 }>;
 type Client = PrismaService | Prisma.TransactionClient;
+
+const includeProvenance = {
+  feedUsage: {
+    include: {
+      inventoryItem: { select: { unit: true } },
+      reversals: { select: { id: true } },
+    },
+  },
+} satisfies Prisma.ExpenseFeedUsageProvenanceInclude;
+type ProvenanceWithUsage = Prisma.ExpenseFeedUsageProvenanceGetPayload<{
+  include: typeof includeProvenance;
+}>;
 
 const fault = (code: string, message: string, status = 409) =>
   new BusinessException(code, message, status);
@@ -123,6 +139,24 @@ function project(record: ExpenseRecord): ExpenseDto {
     recordedByMembershipId: record.recordedByMembershipId,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+function projectProvenance(
+  record: ProvenanceWithUsage,
+): ExpenseFeedUsageProvenance {
+  return {
+    classification: 'QUANTITY_PROVENANCE_ONLY',
+    inventoryMovementId: record.inventoryMovementId,
+    feedUsageId: record.feedUsageId,
+    inventoryItemId: record.inventoryItemId,
+    flockId: record.feedUsage.flockId,
+    quantity: record.feedUsage.quantity.toFixed(3),
+    unit: record.feedUsage.inventoryItem.unit,
+    occurredAt: record.feedUsage.occurredAt.toISOString(),
+    isReversed: record.feedUsage.reversals.length > 0,
+    actorMembershipId: record.actorMembershipId,
+    createdAt: record.createdAt.toISOString(),
   };
 }
 
@@ -280,6 +314,132 @@ export class ExpensesService {
     );
     if (!record) throw this.notFound();
     return project(record);
+  }
+
+  async listFeedUsageProvenance(
+    context: OrganizationContext,
+    expenseId: string,
+    query: ExpenseFeedUsageProvenanceQuery,
+  ): Promise<ExpenseFeedUsageProvenanceListResponse> {
+    expenseId = expenseId.toLowerCase();
+    return this.prisma.$transaction(
+      async (tx) => {
+        const expense = await this.findExpense(tx, context, expenseId);
+        if (!expense) throw this.notFound();
+        const where = {
+          organizationId: context.organizationId,
+          expenseId,
+        };
+        const totalItems = await tx.expenseFeedUsageProvenance.count({ where });
+        const records = await tx.expenseFeedUsageProvenance.findMany({
+          where,
+          include: includeProvenance,
+          orderBy: [{ createdAt: 'asc' }, { feedUsageId: 'asc' }],
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+        });
+        return {
+          data: records.map(projectProvenance),
+          meta: {
+            page: query.page,
+            pageSize: query.pageSize,
+            totalItems,
+            totalPages: Math.ceil(totalItems / query.pageSize),
+          },
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async linkFeedUsageProvenance(
+    context: OrganizationContext,
+    expenseId: string,
+    input: LinkFeedUsageProvenanceInput,
+    key: string,
+  ): Promise<ExpenseFeedUsageProvenance> {
+    expenseId = expenseId.toLowerCase();
+    const normalized = {
+      expenseId,
+      inventoryMovementId: input.inventoryMovementId.toLowerCase(),
+      feedUsageId: input.feedUsageId.toLowerCase(),
+    };
+    await this.execute({
+      context,
+      permission: Permission.EXPENSE_MANAGE,
+      key,
+      operation: ExpenseCommandOperation.LINK_FEED_USAGE_PROVENANCE,
+      targetExpenseId: expenseId,
+      input: normalized,
+      action: async (tx) => {
+        const expense = await this.findExpense(tx, context, expenseId);
+        if (!expense) throw this.notFound();
+        if (expense.status !== ExpenseStatus.POSTED)
+          throw fault(
+            'EXPENSE_NOT_POSTED',
+            'Feed usage provenance requires a posted expense',
+          );
+        const source = await tx.expenseSourceReference.findFirst({
+          where: {
+            organizationId: context.organizationId,
+            expenseId,
+            inventoryMovementId: normalized.inventoryMovementId,
+          },
+          select: {
+            sourceFarmId: true,
+            inventoryItemId: true,
+          },
+        });
+        if (!source)
+          throw fault(
+            'EXPENSE_RECEIPT_NOT_FOUND',
+            'Receipt is not linked to this expense',
+            404,
+          );
+        const usage = await tx.feedUsage.findFirst({
+          where: {
+            organizationId: context.organizationId,
+            farmId: source.sourceFarmId,
+            inventoryItemId: source.inventoryItemId,
+            id: normalized.feedUsageId,
+            reversesUsageId: null,
+          },
+          select: { id: true, flockId: true },
+        });
+        if (!usage)
+          throw fault(
+            'FEED_USAGE_NOT_FOUND',
+            'Feed usage was not found for this receipt farm and item',
+            404,
+          );
+        await tx.expenseFeedUsageProvenance.create({
+          data: {
+            organizationId: context.organizationId,
+            expenseId,
+            farmId: source.sourceFarmId,
+            flockId: usage.flockId,
+            inventoryItemId: source.inventoryItemId,
+            inventoryMovementId: normalized.inventoryMovementId,
+            feedUsageId: usage.id,
+            actorMembershipId: context.membershipId,
+          },
+        });
+        return expenseId;
+      },
+    });
+    const record = await this.prisma.expenseFeedUsageProvenance.findUnique({
+      where: {
+        organizationId_expenseId_inventoryMovementId_feedUsageId: {
+          organizationId: context.organizationId,
+          expenseId,
+          inventoryMovementId: normalized.inventoryMovementId,
+          feedUsageId: normalized.feedUsageId,
+        },
+      },
+      include: includeProvenance,
+    });
+    if (!record) throw this.notFound();
+    return projectProvenance(record);
   }
 
   create(
@@ -723,6 +883,14 @@ export class ExpensesService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
+        if (
+          command.operation ===
+          ExpenseCommandOperation.LINK_FEED_USAGE_PROVENANCE
+        )
+          throw fault(
+            'EXPENSE_PROVENANCE_ALREADY_LINKED',
+            'Feed usage is already linked to this receipt expense',
+          );
         throw fault(
           'EXPENSE_SOURCE_ALREADY_RECORDED',
           'A source receipt is already linked to an expense',
