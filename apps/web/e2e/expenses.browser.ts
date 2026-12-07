@@ -105,7 +105,23 @@ test('creates a category, records farm and shared costs, and reconciles the summ
             where: { organizationId: organization, description: input.description },
             select: { id: true },
         });
-        expect(draft).not.toBeNull();
+        if (!draft) {
+            const errors = await page.getByRole('alert').allInnerTexts();
+            const controls = await page
+                .locator('form:has(select[name="categoryId"])')
+                .evaluate((form: HTMLFormElement) =>
+                    Array.from(form.elements)
+                        .filter(
+                            (control): control is HTMLInputElement | HTMLSelectElement =>
+                                control instanceof HTMLInputElement ||
+                                control instanceof HTMLSelectElement,
+                        )
+                        .map((control) => ({ name: control.name, value: control.value })),
+                );
+            throw new Error(
+                `Expense draft was not persisted; alerts=${JSON.stringify(errors)}, controls=${JSON.stringify(controls)}`,
+            );
+        }
         await page.goto(`/app/expenses/${draft!.id}?organization=${organization}`);
         await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
         await page.getByRole('checkbox').check();
