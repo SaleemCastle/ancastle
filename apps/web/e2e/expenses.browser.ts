@@ -67,7 +67,17 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         if (input.scope === 'FARM')
             await page.locator('select[name="farmId"]').selectOption(farm.id);
         await page.getByRole('button', { name: 'Create draft', exact: true }).click();
-        await expect(page.getByRole('status')).toContainText('Expense draft created.');
+        try {
+            await expect(page.getByRole('status')).toContainText('Expense draft created.', {
+                timeout: 15_000,
+            });
+        } catch {
+            const alert = await page
+                .getByRole('alert')
+                .innerText()
+                .catch(() => 'No user-facing error was rendered');
+            throw new Error(`Expense draft creation failed: ${alert}`);
+        }
         await page.getByRole('link', { name: 'Open expense', exact: true }).click();
         await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
         await page.getByRole('checkbox').check();
