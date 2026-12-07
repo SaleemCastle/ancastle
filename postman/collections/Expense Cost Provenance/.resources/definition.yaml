@@ -1,0 +1,11 @@
+$kind: collection
+description: Receipt-to-feed provenance links contain flock quantities only and never allocate JMD expense.
+variables:
+    baseUrl: http://localhost:4000/api
+    bearerToken: ''
+auth:
+    - id: 52a14e8c-5e50-4ef6-b9bf-084c6dbf3cb4
+      type: bearer
+      name: bearer auth
+      credentials:
+          token: '{{bearerToken}}'

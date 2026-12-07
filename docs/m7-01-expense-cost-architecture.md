@@ -159,3 +159,4 @@ Record these decisions in the M7-02 contracts and persistence design:
 | Expense permissions: OWNER/ADMIN/MANAGER read and manage; STAFF read only                                               | Approved | Owner, 2026-12-06 |
 | JMD amount precision and per-record capacity                                                                            | Proposed | M7-02 contract    |
 | Expense draft/post authority                                                                                            | Approved | Owner, 2026-12-06 |
+| Feed usage and flock links are quantity/provenance only; recognized cost stays at farm purchase scope                   | Approved | Owner, 2026-12-06 |

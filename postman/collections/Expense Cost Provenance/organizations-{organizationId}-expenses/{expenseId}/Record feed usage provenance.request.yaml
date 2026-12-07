@@ -1,0 +1,39 @@
+$kind: http-request
+description: Append a receipt-to-usage association without allocating any JMD value.
+url: '{{baseUrl}}/organizations/:organizationId/expenses/:expenseId/feed-usage-provenance'
+method: POST
+headers:
+    - key: idempotency-key
+      value: 57e72f45-b186-411a-9d99-7a9f5537f874
+      description: UUID scoped to the verified organization and expense command.
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: 2f6e50f3-2551-4c8a-b468-d30a824a7134
+      description: Verified organization scope.
+    - key: expenseId
+      value: c3db74e5-4126-4fa0-8534-f9747ac16626
+      description: Posted farm expense ID.
+body:
+    type: json
+    content: |-
+        {
+          "inventoryMovementId": "c8a91fd8-56cf-46a8-bab2-93454ad4fe0b",
+          "feedUsageId": "f5e1d532-235a-46fc-83c5-82debf32c513"
+        }
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("records quantity-only feed provenance", function () {
+            pm.response.to.have.status(201);
+            const link = pm.response.json().data;
+            pm.expect(link.classification).to.eql("QUANTITY_PROVENANCE_ONLY");
+            pm.expect(link).not.to.have.property("amount");
+            pm.expect(link.quantity).to.be.a("string");
+          });
+order: 2000

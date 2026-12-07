@@ -1,0 +1,34 @@
+$kind: http-request
+description: Paginated flock quantity and provenance links; no monetary cost is assigned.
+url: '{{baseUrl}}/organizations/:organizationId/expenses/:expenseId/feed-usage-provenance?page=1&pageSize=20'
+method: GET
+headers:
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: 2f6e50f3-2551-4c8a-b468-d30a824a7134
+      description: Verified organization scope.
+    - key: expenseId
+      value: c3db74e5-4126-4fa0-8534-f9747ac16626
+      description: Posted farm expense ID.
+queryParams:
+    - key: page
+      value: '1'
+    - key: pageSize
+      value: '20'
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("lists quantity-only feed provenance", function () {
+            pm.response.to.have.status(200);
+            const body = pm.response.json();
+            pm.expect(body.data).to.be.an("array");
+            body.data.forEach((link) => {
+              pm.expect(link.classification).to.eql("QUANTITY_PROVENANCE_ONLY");
+              pm.expect(link).not.to.have.property("amount");
+            });
+          });
+order: 1000

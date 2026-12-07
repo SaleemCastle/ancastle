@@ -64,6 +64,7 @@ enum ExpenseCommandOperation {
   VOID_EXPENSE
   RECORD_EXPENSE_PAYMENT
   REVERSE_EXPENSE_PAYMENT
+  LINK_FEED_USAGE_PROVENANCE
 }
 
 model Organization {
@@ -108,6 +109,7 @@ model Organization {
   expenseLifecycleEvents     ExpenseLifecycleEvent[]
   expensePaymentEvents       ExpensePaymentEvent[]
   expenseSourceReferences    ExpenseSourceReference[]
+  expenseFeedUsageProvenance ExpenseFeedUsageProvenance[]
   expenseCommandReceipts     ExpenseCommandReceipt[]
 
   @@map("organizations")
@@ -197,18 +199,19 @@ model OrganizationMembership {
   fulfilments                Fulfilment[]
   flockSaleDepletions        FlockSaleDepletion[]
   fulfilmentCommands         FulfilmentCommand[]
-  issuedInvoices             Invoice[]                   @relation("InvoiceIssuer")
-  invoiceIssueCommands       InvoiceIssueCommand[]       @relation("InvoiceIssueActor")
-  invoiceLifecycleEvents     InvoiceLifecycleEvent[]     @relation("InvoiceEventActor")
-  recordedPayments           Payment[]                   @relation("PaymentRecorder")
-  paymentEvents              PaymentLifecycleEvent[]     @relation("PaymentEventActor")
-  paymentAllocations         PaymentAllocation[]         @relation("PaymentAllocationActor")
-  paymentAllocationReversals PaymentAllocationReversal[] @relation("PaymentAllocationReversalActor")
-  paymentCommands            PaymentCommandReceipt[]     @relation("PaymentCommandActor")
-  recordedExpenses           Expense[]                   @relation("ExpenseRecorder")
-  expenseLifecycleEvents     ExpenseLifecycleEvent[]     @relation("ExpenseEventActor")
-  expensePaymentEvents       ExpensePaymentEvent[]       @relation("ExpensePaymentEventActor")
-  expenseCommandReceipts     ExpenseCommandReceipt[]     @relation("ExpenseCommandActor")
+  issuedInvoices             Invoice[]                    @relation("InvoiceIssuer")
+  invoiceIssueCommands       InvoiceIssueCommand[]        @relation("InvoiceIssueActor")
+  invoiceLifecycleEvents     InvoiceLifecycleEvent[]      @relation("InvoiceEventActor")
+  recordedPayments           Payment[]                    @relation("PaymentRecorder")
+  paymentEvents              PaymentLifecycleEvent[]      @relation("PaymentEventActor")
+  paymentAllocations         PaymentAllocation[]          @relation("PaymentAllocationActor")
+  paymentAllocationReversals PaymentAllocationReversal[]  @relation("PaymentAllocationReversalActor")
+  paymentCommands            PaymentCommandReceipt[]      @relation("PaymentCommandActor")
+  recordedExpenses           Expense[]                    @relation("ExpenseRecorder")
+  expenseLifecycleEvents     ExpenseLifecycleEvent[]      @relation("ExpenseEventActor")
+  expensePaymentEvents       ExpensePaymentEvent[]        @relation("ExpensePaymentEventActor")
+  expenseCommandReceipts     ExpenseCommandReceipt[]      @relation("ExpenseCommandActor")
+  expenseFeedUsageProvenance ExpenseFeedUsageProvenance[] @relation("ExpenseFeedUsageProvenanceActor")
 
   @@unique([organizationId, id])
   @@unique([organizationId, userId])
@@ -408,15 +411,16 @@ model Expense {
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
-  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  farm             Farm?                    @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  category         ExpenseCategory          @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  supplier         Supplier?                @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  recordedBy       OrganizationMembership   @relation("ExpenseRecorder", fields: [organizationId, recordedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  events           ExpenseLifecycleEvent[]
-  paymentEvents    ExpensePaymentEvent[]
-  sourceReferences ExpenseSourceReference[]
-  commands         ExpenseCommandReceipt[]  @relation("ExpenseCommandTarget")
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm                Farm?                        @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  category            ExpenseCategory              @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  supplier            Supplier?                    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  recordedBy          OrganizationMembership       @relation("ExpenseRecorder", fields: [organizationId, recordedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  events              ExpenseLifecycleEvent[]
+  paymentEvents       ExpensePaymentEvent[]
+  sourceReferences    ExpenseSourceReference[]
+  feedUsageProvenance ExpenseFeedUsageProvenance[]
+  commands            ExpenseCommandReceipt[]      @relation("ExpenseCommandTarget")
 
   @@unique([organizationId, id])
   @@index([organizationId, status, occurredOn, id])
@@ -482,14 +486,41 @@ model ExpenseSourceReference {
   inventoryMovementId String   @db.Uuid
   createdAt           DateTime @default(now())
 
-  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  expense           Expense           @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  inventoryMovement InventoryMovement @relation(fields: [organizationId, sourceFarmId, inventoryItemId, inventoryMovementId], references: [organizationId, farmId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expense             Expense                      @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  inventoryMovement   InventoryMovement            @relation(fields: [organizationId, sourceFarmId, inventoryItemId, inventoryMovementId], references: [organizationId, farmId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
+  feedUsageProvenance ExpenseFeedUsageProvenance[]
 
   @@id([organizationId, expenseId, inventoryMovementId])
   @@unique([organizationId, inventoryMovementId])
+  @@unique([organizationId, expenseId, sourceFarmId, inventoryItemId, inventoryMovementId], map: "expense_source_references_provenance_scope_key")
   @@index([organizationId, expenseId])
   @@map("expense_source_references")
+}
+
+// Explicit purchase-to-usage provenance only. This row carries no cost amount
+// and cannot allocate JMD expense to a flock or create a second expense.
+model ExpenseFeedUsageProvenance {
+  organizationId      String   @db.Uuid
+  expenseId           String   @db.Uuid
+  farmId              String   @db.Uuid
+  flockId             String   @db.Uuid
+  inventoryItemId     String   @db.Uuid
+  inventoryMovementId String   @db.Uuid
+  feedUsageId         String   @db.Uuid
+  actorMembershipId   String   @db.Uuid
+  createdAt           DateTime @default(now())
+
+  organization         Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "expense_feed_usage_provenance_organizationId_fkey")
+  expense              Expense                @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "expense_feed_usage_provenance_expenseId_fkey")
+  receiptExpenseSource ExpenseSourceReference @relation(fields: [organizationId, expenseId, farmId, inventoryItemId, inventoryMovementId], references: [organizationId, expenseId, sourceFarmId, inventoryItemId, inventoryMovementId], onDelete: Restrict, onUpdate: Restrict, map: "expense_feed_usage_provenance_receipt_expense_source_fkey")
+  feedUsage            FeedUsage              @relation(fields: [organizationId, farmId, flockId, inventoryItemId, feedUsageId], references: [organizationId, farmId, flockId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict, map: "expense_feed_usage_provenance_feed_usage_scope_fkey")
+  actor                OrganizationMembership @relation("ExpenseFeedUsageProvenanceActor", fields: [organizationId, actorMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "expense_feed_usage_provenance_actor_fkey")
+
+  @@id([organizationId, expenseId, inventoryMovementId, feedUsageId])
+  @@index([organizationId, expenseId, createdAt, feedUsageId], map: "expense_feed_usage_provenance_expense_history_idx")
+  @@index([organizationId, farmId, feedUsageId], map: "expense_feed_usage_provenance_usage_idx")
+  @@map("expense_feed_usage_provenance")
 }
 
 // A single organization-wide key space prevents key reuse across expense and
@@ -618,8 +649,9 @@ model FeedUsage {
   actorMembership   OrganizationMembership @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
   inventoryMovement InventoryMovement      @relation(fields: [organizationId, farmId, inventoryItemId, inventoryMovementId], references: [organizationId, farmId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  reversesUsage FeedUsage?  @relation("FeedUsageReversal", fields: [organizationId, farmId, flockId, inventoryItemId, reversesUsageId], references: [organizationId, farmId, flockId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
-  reversals     FeedUsage[] @relation("FeedUsageReversal")
+  reversesUsage              FeedUsage?                   @relation("FeedUsageReversal", fields: [organizationId, farmId, flockId, inventoryItemId, reversesUsageId], references: [organizationId, farmId, flockId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversals                  FeedUsage[]                  @relation("FeedUsageReversal")
+  expenseFeedUsageProvenance ExpenseFeedUsageProvenance[]
 
   @@unique([organizationId, farmId, flockId, inventoryItemId, id])
   @@index([organizationId, farmId, flockId, occurredAt])

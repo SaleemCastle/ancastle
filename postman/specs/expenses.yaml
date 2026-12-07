@@ -231,6 +231,56 @@ paths:
                 '403': { $ref: '#/components/responses/Forbidden' }
                 '404': { $ref: '#/components/responses/NotFound' }
                 '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expenses/{expenseId}/feed-usage-provenance:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/ExpenseId'
+        get:
+            operationId: listExpenseFeedUsageProvenance
+            summary: List non-monetary feed usage links for a posted farm expense
+            parameters:
+                - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+                - {
+                      name: pageSize,
+                      in: query,
+                      schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+                  }
+            responses:
+                '200':
+                    description: Quantity and flock provenance only. No JMD value is allocated to feed usage.
+                    content:
+                        application/json:
+                            schema:
+                                {
+                                    $ref: '#/components/schemas/ExpenseFeedUsageProvenanceListResponse',
+                                }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+        post:
+            operationId: linkExpenseFeedUsageProvenance
+            summary: Append a quantity-only link from a purchase receipt to feed usage
+            description: The expense amount remains recognized once at farm scope. This link records provenance and quantity only; it does not allocate JMD cost to feed usage or flocks.
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/LinkFeedUsageProvenance' }
+            responses:
+                '201':
+                    description: Quantity-only provenance link recorded.
+                    content:
+                        application/json:
+                            schema:
+                                { $ref: '#/components/schemas/ExpenseFeedUsageProvenanceResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
 components:
     securitySchemes:
         bearerAuth:
@@ -249,6 +299,8 @@ components:
             { name: expenseId, in: path, required: true, schema: { type: string, format: uuid } }
         PaymentEventId:
             { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+        ProvenancePagination:
+            { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         IdempotencyKey:
             name: idempotency-key
             in: header
@@ -323,6 +375,78 @@ components:
             required: [reason]
             properties:
                 reason: { type: string, minLength: 1, maxLength: 500 }
+        LinkFeedUsageProvenance:
+            type: object
+            additionalProperties: false
+            required: [inventoryMovementId, feedUsageId]
+            properties:
+                inventoryMovementId:
+                    {
+                        type: string,
+                        format: uuid,
+                        description: Same-farm receipt already referenced by this posted expense.,
+                    }
+                feedUsageId:
+                    {
+                        type: string,
+                        format: uuid,
+                        description: Same-farm,
+                        same-item original feed usage; reversals are not directly linked.,
+                    }
+        ExpenseFeedUsageProvenance:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    classification,
+                    inventoryMovementId,
+                    feedUsageId,
+                    inventoryItemId,
+                    flockId,
+                    quantity,
+                    unit,
+                    occurredAt,
+                    isReversed,
+                    actorMembershipId,
+                    createdAt,
+                ]
+            properties:
+                classification: { const: QUANTITY_PROVENANCE_ONLY }
+                inventoryMovementId: { type: string, format: uuid }
+                feedUsageId: { type: string, format: uuid }
+                inventoryItemId: { type: string, format: uuid }
+                flockId: { type: string, format: uuid }
+                quantity: { type: string, pattern: '^(?:0|[1-9][0-9]{0,14})\.[0-9]{3}$' }
+                unit: { type: string, enum: [EACH, KG, G, L, ML] }
+                occurredAt: { type: string, format: date-time }
+                isReversed: { type: boolean }
+                actorMembershipId: { type: string, format: uuid }
+                createdAt: { type: string, format: date-time }
+        ExpenseFeedUsageProvenanceResponse:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/ExpenseFeedUsageProvenance' }
+        ExpenseFeedUsageProvenanceListResponse:
+            type: object
+            additionalProperties: false
+            required: [data, meta]
+            properties:
+                data:
+                    {
+                        type: array,
+                        items: { $ref: '#/components/schemas/ExpenseFeedUsageProvenance' },
+                    }
+                meta:
+                    type: object
+                    additionalProperties: false
+                    required: [page, pageSize, totalItems, totalPages]
+                    properties:
+                        page: { type: integer, minimum: 1 }
+                        pageSize: { type: integer, minimum: 1, maximum: 100 }
+                        totalItems: { type: integer, minimum: 0 }
+                        totalPages: { type: integer, minimum: 0 }
         JmdAmount:
             type: string
             pattern: '^(?:0|[1-9][0-9]{0,31})\.[0-9]{2}$'
