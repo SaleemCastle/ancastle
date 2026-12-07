@@ -19,6 +19,8 @@ test('creates a category, records farm and shared costs, and reconciles the summ
     const owner = await createWebAuthFixture();
     const farm = await owner.addFarm('Expense Workflow Farm', 'EXP-WORKFLOW');
     const api = await organizationApi(request, owner);
+    const clientErrors: string[] = [];
+    page.on('pageerror', (error) => clientErrors.push(error.message));
     const occurredOn = '2026-12-01';
     const categoryName = 'Browser ' + randomUUID().slice(0, 8);
 
@@ -112,8 +114,24 @@ test('creates a category, records farm and shared costs, and reconciles the summ
                 .locator('body')
                 .innerText()
                 .catch(() => 'Page content unavailable');
+            const controls = await page
+                .locator('form:has(select[name="categoryId"])')
+                .evaluate((form: HTMLFormElement) =>
+                    Array.from(form.elements)
+                        .filter(
+                            (control): control is HTMLInputElement | HTMLSelectElement =>
+                                control instanceof HTMLInputElement ||
+                                control instanceof HTMLSelectElement,
+                        )
+                        .map((control) => ({ name: control.name, value: control.value })),
+                );
             throw new Error(
-                `Expense draft creation failed at ${page.url()}: ${alert}; page: ${body.slice(0, 800)}`,
+                `Expense draft creation failed at ${page.url()}: ${alert}; button: ${await page
+                    .getByRole('button', { name: /create draft|saving/i })
+                    .innerText()
+                    .catch(
+                        () => 'button unavailable',
+                    )}; errors: ${clientErrors.join(' | ') || 'none'}; controls: ${JSON.stringify(controls)}; page: ${body.slice(0, 800)}`,
             );
         }
         await page.getByRole('link', { name: 'Open expense', exact: true }).click();
