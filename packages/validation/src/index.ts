@@ -355,6 +355,7 @@ export * from './application-context.js';
 export * from './pagination.js';
 export * from './sales.js';
 export * from './sales-v2.js';
+export * from './delivery.js';
 export * from './invoice.js';
 export * from './payment.js';
 export * from './receivables.js';

@@ -1,0 +1,131 @@
+import type { ApiResponse, PaginatedResponse } from './api.js';
+import type { InventoryUnit } from './index.js';
+
+export const DELIVERY_METHODS = ['DELIVERY', 'PICKUP'] as const;
+export type DeliveryMethod = (typeof DELIVERY_METHODS)[number];
+
+export const DELIVERY_STATUSES = [
+    'PLANNED',
+    'READY',
+    'IN_TRANSIT',
+    'COMPLETED',
+    'PARTIALLY_COMPLETED',
+    'FAILED',
+    'CANCELLED',
+] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export const DELIVERY_TRANSITION_ACTIONS = [
+    'READY',
+    'DISPATCH',
+    'COMPLETE',
+    'PARTIAL',
+    'FAIL',
+    'CANCEL',
+] as const;
+export type DeliveryTransitionAction = (typeof DELIVERY_TRANSITION_ACTIONS)[number];
+
+/** Date and time are local wall-clock values in the fixed America/Jamaica zone. */
+export const DELIVERY_TIME_ZONE = 'America/Jamaica' as const;
+export type DeliveryTimeZone = typeof DELIVERY_TIME_ZONE;
+
+export interface DeliveryQuantityLineInput {
+    orderLineId: string;
+    quantity: string;
+    unit: InventoryUnit;
+}
+
+export interface DeliveryStopInput {
+    orderId: string;
+    method: DeliveryMethod;
+    scheduledTime: string;
+    deliveryAddress: string | null;
+    deliveryInstructions: string | null;
+    lines: DeliveryQuantityLineInput[];
+}
+
+/** farmId selects operational scope; the API must verify farm access independently. */
+export interface CreateDeliveryRunInput {
+    farmId: string;
+    stops: DeliveryStopInput[];
+}
+
+export interface AssignDeliveryRunInput {
+    driverId: string;
+    vehicleId: string | null;
+    expectedVersion: number;
+}
+
+export type DeliveryTransitionInput =
+    | { action: 'READY'; expectedVersion: number }
+    | { action: 'DISPATCH'; expectedVersion: number }
+    | {
+          action: 'COMPLETE';
+          expectedVersion: number;
+          deliveredLines: DeliveryQuantityLineInput[];
+      }
+    | {
+          action: 'PARTIAL';
+          expectedVersion: number;
+          deliveredLines: DeliveryQuantityLineInput[];
+          reason: string;
+      }
+    | { action: 'FAIL' | 'CANCEL'; expectedVersion: number; reason: string };
+
+export interface DeliveryRunQuery {
+    page: number;
+    pageSize: number;
+    farmId?: string;
+    status?: DeliveryStatus;
+    method?: DeliveryMethod;
+    driverId?: string;
+    scheduledDateFrom?: string;
+    scheduledDateTo?: string;
+}
+
+export interface DeliveryLine {
+    orderLineId: string;
+    plannedQuantity: string;
+    deliveredQuantity: string;
+    unit: InventoryUnit;
+    fulfilmentLineIds: string[];
+}
+
+export interface DeliveryStop {
+    id: string;
+    orderId: string;
+    method: DeliveryMethod;
+    status: DeliveryStatus;
+    scheduledTime: string;
+    deliveryAddress: string | null;
+    deliveryInstructions: string | null;
+    lines: DeliveryLine[];
+}
+
+export interface DeliveryRun {
+    id: string;
+    farmId: string;
+    scheduledDate: string;
+    status: DeliveryStatus;
+    assignedDriverId: string | null;
+    assignedVehicleId: string | null;
+    version: number;
+    stops: DeliveryStop[];
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface DeliveryEvent {
+    id: string;
+    stopId: string;
+    action: DeliveryTransitionAction | 'CREATED' | 'ASSIGNED' | 'UNASSIGNED';
+    fromStatus: DeliveryStatus | null;
+    toStatus: DeliveryStatus;
+    actorUserId: string;
+    reason: string | null;
+    createdAt: string;
+}
+
+export type DeliveryRunResponse = ApiResponse<DeliveryRun>;
+export type DeliveryRunListResponse = PaginatedResponse<DeliveryRun>;
+export type DeliveryEventListResponse = PaginatedResponse<DeliveryEvent>;

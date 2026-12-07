@@ -1,0 +1,302 @@
+import { describe, expect, it } from 'vitest';
+import {
+    assignDeliveryRunSchema,
+    createDeliveryRunSchema,
+    deliveryEventSchema,
+    deliveryRequestHeadersSchema,
+    deliveryRunQuerySchema,
+    deliveryRunSchema,
+    deliveryTransitionSchema,
+} from './delivery.js';
+
+const farmId = '123e4567-e89b-42d3-a456-426614174000';
+const orderId = '123e4567-e89b-42d3-a456-426614174001';
+const lineId = '123e4567-e89b-42d3-a456-426614174002';
+
+const validRun = {
+    farmId,
+    scheduledDate: '2026-12-07',
+    stops: [
+        {
+            orderId,
+            method: 'DELIVERY',
+            scheduledTime: '09:30',
+            deliveryAddress: '12 Market Road, Kingston',
+            deliveryInstructions: null,
+            lines: [{ orderLineId: lineId, quantity: '2.500', unit: 'KG' }],
+        },
+    ],
+};
+
+describe('delivery contracts', () => {
+    it('accepts strict delivery and pickup schedules using Jamaica local date/time', () => {
+        const result = createDeliveryRunSchema.parse({
+            ...validRun,
+            stops: [
+                ...validRun.stops,
+                {
+                    orderId: '123e4567-e89b-42d3-a456-426614174003',
+                    method: 'PICKUP',
+                    scheduledTime: '13:05',
+                    deliveryAddress: null,
+                    deliveryInstructions: 'Collect at office',
+                    lines: [{ orderLineId: lineId, quantity: '3.25', unit: 'KG' }],
+                },
+            ],
+        });
+
+        expect(result.stops[0]?.lines[0]?.quantity).toBe('2.5');
+        expect(result.stops[1]?.deliveryAddress).toBeNull();
+    });
+
+    it('rejects client-authoritative ownership and unknown contract fields', () => {
+        expect(
+            createDeliveryRunSchema.safeParse({ ...validRun, organizationId: farmId }).success,
+        ).toBe(false);
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [{ ...validRun.stops[0], actorUserId: farmId }],
+            }).success,
+        ).toBe(false);
+    });
+
+    it('requires valid Jamaican calendar dates and 24-hour local times without an override timezone', () => {
+        expect(
+            createDeliveryRunSchema.safeParse({ ...validRun, scheduledDate: '2026-02-30' }).success,
+        ).toBe(false);
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [{ ...validRun.stops[0], scheduledTime: '24:00' }],
+            }).success,
+        ).toBe(false);
+        expect(
+            createDeliveryRunSchema.safeParse({ ...validRun, timeZone: 'America/New_York' })
+                .success,
+        ).toBe(false);
+    });
+
+    it('requires a destination address for deliveries and no destination address for pickup', () => {
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [{ ...validRun.stops[0], deliveryAddress: null }],
+            }).success,
+        ).toBe(false);
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [{ ...validRun.stops[0], method: 'PICKUP' }],
+            }).success,
+        ).toBe(false);
+    });
+
+    it('accepts exact decimal quantities but rejects fractional EACH and excessive precision', () => {
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [
+                    {
+                        ...validRun.stops[0],
+                        lines: [{ orderLineId: lineId, quantity: '2', unit: 'EACH' }],
+                    },
+                ],
+            }).success,
+        ).toBe(true);
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [
+                    {
+                        ...validRun.stops[0],
+                        lines: [{ orderLineId: lineId, quantity: '2.5', unit: 'EACH' }],
+                    },
+                ],
+            }).success,
+        ).toBe(false);
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [
+                    {
+                        ...validRun.stops[0],
+                        lines: [{ orderLineId: lineId, quantity: '2.1234', unit: 'KG' }],
+                    },
+                ],
+            }).success,
+        ).toBe(false);
+    });
+
+    it('rejects repeated orders or repeated order lines within a run', () => {
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [...validRun.stops, ...validRun.stops],
+            }).success,
+        ).toBe(false);
+        expect(
+            createDeliveryRunSchema.safeParse({
+                ...validRun,
+                stops: [
+                    {
+                        ...validRun.stops[0],
+                        lines: [
+                            ...validRun.stops[0].lines,
+                            { orderLineId: lineId.toUpperCase(), quantity: '1', unit: 'KG' },
+                        ],
+                    },
+                ],
+            }).success,
+        ).toBe(false);
+    });
+
+    it('validates assignment authority selectors and version without accepting ownership claims', () => {
+        expect(
+            assignDeliveryRunSchema.safeParse({
+                driverId: farmId,
+                vehicleId: null,
+                expectedVersion: 1,
+            }).success,
+        ).toBe(true);
+        expect(
+            assignDeliveryRunSchema.safeParse({
+                driverId: farmId,
+                vehicleId: null,
+                expectedVersion: 1,
+                organizationId: orderId,
+            }).success,
+        ).toBe(false);
+        expect(deliveryRequestHeadersSchema.safeParse({ 'idempotency-key': orderId }).success).toBe(
+            true,
+        );
+    });
+
+    it('validates state commands and requires quantities/reasons for relevant outcomes', () => {
+        expect(
+            deliveryTransitionSchema.safeParse({ action: 'READY', expectedVersion: 1 }).success,
+        ).toBe(true);
+        expect(
+            deliveryTransitionSchema.safeParse({
+                action: 'PARTIAL',
+                expectedVersion: 1,
+                deliveredLines: [{ orderLineId: lineId, quantity: '1', unit: 'KG' }],
+                reason: 'One item unavailable',
+            }).success,
+        ).toBe(true);
+        expect(
+            deliveryTransitionSchema.safeParse({
+                action: 'PARTIAL',
+                expectedVersion: 1,
+                deliveredLines: [],
+                reason: 'No quantity received',
+            }).success,
+        ).toBe(false);
+        expect(
+            deliveryTransitionSchema.safeParse({ action: 'FAIL', expectedVersion: 1 }).success,
+        ).toBe(false);
+    });
+
+    it('validates inclusive date filters in ascending order', () => {
+        expect(
+            deliveryRunQuerySchema.safeParse({
+                scheduledDateFrom: '2026-12-01',
+                scheduledDateTo: '2026-12-07',
+            }).success,
+        ).toBe(true);
+        expect(
+            deliveryRunQuerySchema.safeParse({
+                scheduledDateFrom: '2026-12-08',
+                scheduledDateTo: '2026-12-07',
+            }).success,
+        ).toBe(false);
+    });
+
+    it('rejects responses where handed-over quantity exceeds the planned quantity', () => {
+        const response = {
+            id: orderId,
+            farmId,
+            scheduledDate: '2026-12-07',
+            status: 'COMPLETED',
+            assignedDriverId: null,
+            assignedVehicleId: null,
+            version: 2,
+            stops: [
+                {
+                    id: lineId,
+                    orderId,
+                    method: 'DELIVERY',
+                    status: 'COMPLETED',
+                    scheduledTime: '09:30',
+                    deliveryAddress: '12 Market Road, Kingston',
+                    deliveryInstructions: null,
+                    lines: [
+                        {
+                            orderLineId: farmId,
+                            plannedQuantity: '1',
+                            deliveredQuantity: '2',
+                            unit: 'KG',
+                            fulfilmentLineIds: [farmId],
+                        },
+                    ],
+                },
+            ],
+            createdAt: '2026-12-07T14:00:00Z',
+            updatedAt: '2026-12-07T14:00:00Z',
+        };
+        expect(deliveryRunSchema.safeParse(response).success).toBe(false);
+    });
+
+    it('requires unique fulfilment references for positive delivered quantities', () => {
+        const response = {
+            id: orderId,
+            farmId,
+            scheduledDate: '2026-12-07',
+            status: 'COMPLETED',
+            assignedDriverId: null,
+            assignedVehicleId: null,
+            version: 2,
+            stops: [
+                {
+                    id: lineId,
+                    orderId,
+                    method: 'DELIVERY',
+                    status: 'COMPLETED',
+                    scheduledTime: '09:30',
+                    deliveryAddress: '12 Market Road, Kingston',
+                    deliveryInstructions: null,
+                    lines: [
+                        {
+                            orderLineId: farmId,
+                            plannedQuantity: '2',
+                            deliveredQuantity: '1',
+                            unit: 'KG',
+                            fulfilmentLineIds: [farmId, farmId.toUpperCase()],
+                        },
+                    ],
+                },
+            ],
+            createdAt: '2026-12-07T14:00:00Z',
+            updatedAt: '2026-12-07T14:00:00Z',
+        };
+        expect(deliveryRunSchema.safeParse(response).success).toBe(false);
+        response.stops[0]!.lines[0]!.fulfilmentLineIds = [];
+        expect(deliveryRunSchema.safeParse(response).success).toBe(false);
+    });
+
+    it('validates immutable audit event shapes and strips no unexpected fields', () => {
+        expect(
+            deliveryEventSchema.safeParse({
+                id: farmId,
+                stopId: orderId,
+                action: 'DISPATCH',
+                fromStatus: 'READY',
+                toStatus: 'IN_TRANSIT',
+                actorUserId: farmId,
+                reason: null,
+                createdAt: '2026-12-07T14:00:00Z',
+                organizationId: orderId,
+            }).success,
+        ).toBe(false);
+    });
+});
