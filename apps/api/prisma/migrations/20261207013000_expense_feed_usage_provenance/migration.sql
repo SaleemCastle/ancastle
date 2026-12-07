@@ -1,5 +1,3 @@
-ALTER TYPE "ExpenseCommandOperation" ADD VALUE 'LINK_FEED_USAGE_PROVENANCE';
-
 ALTER TABLE "expense_command_receipts"
   DROP CONSTRAINT expense_command_receipt_shape;
 ALTER TABLE "expense_command_receipts"
