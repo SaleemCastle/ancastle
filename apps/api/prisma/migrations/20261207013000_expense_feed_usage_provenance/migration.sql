@@ -1,5 +1,16 @@
 ALTER TYPE "ExpenseCommandOperation" ADD VALUE 'LINK_FEED_USAGE_PROVENANCE';
 
+ALTER TABLE "expense_command_receipts"
+  DROP CONSTRAINT expense_command_receipt_shape;
+ALTER TABLE "expense_command_receipts"
+  ADD CONSTRAINT expense_command_receipt_shape CHECK (
+    "requestHash" ~ '^[0-9a-f]{64}$' AND
+    (("expenseId" IS NOT NULL AND "expenseCategoryId" IS NULL
+        AND operation IN ('CREATE_EXPENSE','UPDATE_DRAFT_EXPENSE','POST_EXPENSE','VOID_EXPENSE','RECORD_EXPENSE_PAYMENT','REVERSE_EXPENSE_PAYMENT','LINK_FEED_USAGE_PROVENANCE')) OR
+     ("expenseId" IS NULL AND "expenseCategoryId" IS NOT NULL
+        AND operation IN ('CREATE_CATEGORY','UPDATE_CATEGORY','ARCHIVE_CATEGORY')))
+  );
+
 CREATE UNIQUE INDEX "expense_source_references_provenance_scope_key"
   ON "expense_source_references"("organizationId", "expenseId", "sourceFarmId", "inventoryItemId", "inventoryMovementId");
 
