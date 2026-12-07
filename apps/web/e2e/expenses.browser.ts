@@ -47,7 +47,17 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         scope: 'FARM' | 'SHARED_UNALLOCATED';
     }) {
         await page.goto('/app/expenses/new?organization=' + organization);
-        await page.getByLabel('Category', { exact: true }).selectOption(category!.id);
+        const categorySelect = page.locator('select[name="categoryId"]');
+        if (!(await categorySelect.isVisible({ timeout: 15_000 }).catch(() => false))) {
+            const pageText = await page
+                .locator('body')
+                .innerText()
+                .catch(() => '');
+            throw new Error(
+                `Expense form did not render at ${page.url()}: ${pageText.slice(0, 800)}`,
+            );
+        }
+        await categorySelect.selectOption(category!.id);
         await page.getByLabel('Date incurred', { exact: true }).fill(occurredOn);
         await page.getByLabel('Description', { exact: true }).fill(input.description);
         await page.getByLabel('Amount (JMD)', { exact: true }).fill(input.amount);
