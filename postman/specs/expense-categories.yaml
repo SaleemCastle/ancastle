@@ -1,0 +1,231 @@
+openapi: 3.1.0
+info:
+    title: Ancastle Expense Category API
+    version: 1.0.0
+    description: Organization-scoped expense categories, including seeded defaults and custom categories.
+servers:
+    - url: http://localhost:4000/api
+security:
+    - bearerAuth: []
+paths:
+    /organizations/{organizationId}/expense-categories:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: listExpenseCategories
+            summary: List expense categories
+            parameters:
+                - name: page
+                  in: query
+                  schema: { type: integer, minimum: 1, default: 1 }
+                - name: pageSize
+                  in: query
+                  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+                - name: search
+                  in: query
+                  schema: { type: string, minLength: 1, maxLength: 120 }
+                - name: isActive
+                  in: query
+                  schema: { type: boolean }
+            responses:
+                '200':
+                    description: Categories in the verified organization.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseCategoryListResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+        post:
+            operationId: createExpenseCategory
+            summary: Create a custom expense category
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/CreateExpenseCategory' }
+                        example: { name: Irrigation }
+            responses:
+                '201':
+                    description: Created category.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseCategoryResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expense-categories/{categoryId}:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - name: categoryId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        get:
+            operationId: getExpenseCategory
+            summary: Get an expense category
+            responses:
+                '200':
+                    description: Category in the verified organization.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseCategoryResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+        patch:
+            operationId: updateExpenseCategory
+            summary: Rename an expense category
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/UpdateExpenseCategory' }
+                        example: { name: Irrigation and water }
+            responses:
+                '200':
+                    description: Updated category.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseCategoryResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/expense-categories/{categoryId}/archive:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - name: categoryId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        post:
+            operationId: archiveExpenseCategory
+            summary: Archive an expense category without deleting history
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { type: object, additionalProperties: false }
+            responses:
+                '201':
+                    description: Archived category retained for existing expense records.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/ExpenseCategoryResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+    parameters:
+        OrganizationId:
+            name: organizationId
+            in: path
+            required: true
+            schema: { type: string, format: uuid }
+        IdempotencyKey:
+            name: idempotency-key
+            in: header
+            required: true
+            description: UUID scoped to the verified organization; a key cannot be reused with a different command.
+            schema: { type: string, format: uuid }
+    schemas:
+        ExpenseCategory:
+            type: object
+            additionalProperties: false
+            required: [id, name, isDefault, isActive, createdAt, updatedAt]
+            properties:
+                id: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isDefault: { type: boolean }
+                isActive: { type: boolean }
+                createdAt: { type: string, format: date-time }
+                updatedAt: { type: string, format: date-time }
+        CreateExpenseCategory:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+        UpdateExpenseCategory:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            required: [name]
+            properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+        ExpenseCategoryResponse:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/ExpenseCategory' }
+        ExpenseCategoryListResponse:
+            type: object
+            additionalProperties: false
+            required: [data, meta]
+            properties:
+                data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ExpenseCategory' }
+                meta:
+                    type: object
+                    additionalProperties: false
+                    required: [page, pageSize, totalItems, totalPages]
+                    properties:
+                        page: { type: integer, minimum: 1 }
+                        pageSize: { type: integer, minimum: 1, maximum: 100 }
+                        totalItems: { type: integer, minimum: 0 }
+                        totalPages: { type: integer, minimum: 0 }
+        Error:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+                error:
+                    type: object
+                    additionalProperties: false
+                    required: [code, message]
+                    properties:
+                        code: { type: string }
+                        message: { type: string }
+    responses:
+        ValidationError:
+            description: Invalid input.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        Unauthorized:
+            description: Authentication is required.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        Forbidden:
+            description: The verified membership lacks this category permission.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        NotFound:
+            description: Category is not visible in this organization.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        Conflict:
+            description: Category name or idempotency key conflicts with an existing command.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }

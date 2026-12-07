@@ -36,6 +36,9 @@ export const Permission = {
   SUPPLIER_UPDATE: 'supplier:update',
   SUPPLIER_DEACTIVATE: 'supplier:deactivate',
 
+  EXPENSE_CATEGORY_READ: 'expense-category:read',
+  EXPENSE_CATEGORY_MANAGE: 'expense-category:manage',
+
   INVENTORY_READ: 'inventory:read',
   INVENTORY_ITEM_MANAGE: 'inventory:item-manage',
   INVENTORY_MOVEMENT_POST: 'inventory:movement-post',

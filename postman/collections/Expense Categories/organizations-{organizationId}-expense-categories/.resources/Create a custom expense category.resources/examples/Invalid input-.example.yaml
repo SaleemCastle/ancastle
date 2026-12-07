@@ -1,0 +1,41 @@
+$kind: http-example
+name: Invalid input.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/expense-categories'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: idempotency-key
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: (Required) UUID scoped to the verified organization; a key cannot be reused with a different command.
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "name": "Irrigation"
+            }
+response:
+    statusCode: 400
+    statusText: Bad Request
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 2000

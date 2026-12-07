@@ -1,0 +1,11 @@
+$kind: collection
+description: Organization-scoped expense categories, including seeded defaults and custom categories.
+variables:
+    baseUrl: http://localhost:4000/api
+    bearerToken: ''
+auth:
+    - id: a072dc03-faa2-4e87-80d5-4baf01456029
+      type: bearer
+      name: bearer auth
+      credentials:
+          token: '{{bearerToken}}'

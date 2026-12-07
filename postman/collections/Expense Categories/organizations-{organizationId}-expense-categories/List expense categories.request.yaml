@@ -1,0 +1,29 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/expense-categories?page=1&pageSize=20&search=string&isActive=true'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    page: '1'
+    pageSize: '20'
+    search: string
+    isActive: 'true'
+pathVariables:
+    - key: organizationId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("returns a paginated category collection", function () {
+            pm.response.to.have.status(200);
+            const body = pm.response.json();
+            pm.expect(body.data).to.be.an("array");
+            pm.expect(body.meta).to.include.keys("page", "pageSize", "totalItems", "totalPages");
+          });
+examples: ./.resources/List expense categories.resources/examples
+order: 1000

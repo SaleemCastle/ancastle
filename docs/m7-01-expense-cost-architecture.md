@@ -148,11 +148,13 @@ module.
 
 Record these decisions in the M7-02 contracts and persistence design:
 
-| Topic                                                | Decision | Approver/date     |
-| ---------------------------------------------------- | -------- | ----------------- |
-| Inventory purchase recognition; no usage expense     | Approved | Owner, 2026-12-05 |
-| Equipment purchase expense at purchase               | Approved | Owner, 2026-12-05 |
-| Shared costs remain organization-level/unallocated   | Approved | Owner, 2026-12-05 |
-| Append-only corrections and payment events           | Approved | Owner, 2026-12-05 |
-| JMD amount precision and per-record capacity         | Proposed | M7-02 contract    |
-| Role-to-permission mappings and draft/post authority | Open     | M7-02 design      |
+| Topic                                                                                                                   | Decision | Approver/date     |
+| ----------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
+| Inventory purchase recognition; no usage expense                                                                        | Approved | Owner, 2026-12-05 |
+| Equipment purchase expense at purchase                                                                                  | Approved | Owner, 2026-12-05 |
+| Shared costs remain organization-level/unallocated                                                                      | Approved | Owner, 2026-12-05 |
+| Append-only corrections and payment events                                                                              | Approved | Owner, 2026-12-05 |
+| Default categories: Feed, Livestock, Veterinary, Labour, Utilities, Transport, Equipment, Maintenance, Packaging, Other | Approved | Owner, 2026-12-06 |
+| Category permissions: OWNER/ADMIN/MANAGER manage; STAFF read                                                            | Approved | Owner, 2026-12-06 |
+| JMD amount precision and per-record capacity                                                                            | Proposed | M7-02 contract    |
+| Expense draft/post authority                                                                                            | Open     | M7-02 design      |

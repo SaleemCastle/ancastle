@@ -4,6 +4,7 @@ import {
     createExpenseCategorySchema,
     createExpenseSchema,
     expenseAmountSchema,
+    expenseCategorySchema,
     expenseCategoryQuerySchema,
     expenseQuerySchema,
     expenseSchema,
@@ -142,6 +143,17 @@ describe('expense contracts', () => {
         expect(archiveExpenseCategorySchema.safeParse({}).success).toBe(true);
         expect(expenseCategoryQuerySchema.parse({ isActive: 'false' }).isActive).toBe(false);
         expect(expenseCategoryQuerySchema.safeParse({ organizationId: id }).success).toBe(false);
+
+        expect(
+            expenseCategorySchema.parse({
+                id,
+                name: 'Feed',
+                isDefault: true,
+                isActive: true,
+                createdAt: '2026-12-05T12:00:00.000Z',
+                updatedAt: '2026-12-05T12:00:00.000Z',
+            }).isDefault,
+        ).toBe(true);
 
         expect(
             expenseQuerySchema.safeParse({ occurredFrom: '2026-12-31', occurredTo: '2026-12-01' })

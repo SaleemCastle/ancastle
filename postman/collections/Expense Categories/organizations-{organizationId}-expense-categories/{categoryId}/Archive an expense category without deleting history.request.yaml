@@ -1,0 +1,38 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/expense-categories/:categoryId/archive'
+method: POST
+headers:
+    - key: idempotency-key
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: (Required) UUID scoped to the verified organization; a key cannot be reused with a different command.
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+    - key: categoryId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: '{}'
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("archives the category without deleting it", function () {
+            pm.response.to.have.status(201);
+            const category = pm.response.json().data;
+            pm.expect(category.isActive).to.eql(false);
+            pm.expect(category.id).to.be.a("string");
+          });
+examples: ./.resources/Archive an expense category without deleting history.resources/examples
+order: 3000

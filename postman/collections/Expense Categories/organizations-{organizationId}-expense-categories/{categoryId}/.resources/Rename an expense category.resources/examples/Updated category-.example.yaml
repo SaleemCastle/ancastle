@@ -1,0 +1,49 @@
+$kind: http-example
+name: Updated category.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/expense-categories/:categoryId'
+    method: PATCH
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: idempotency-key
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: (Required) UUID scoped to the verified organization; a key cannot be reused with a different command.
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: '(Required) '
+        - key: categoryId
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "name": "Irrigation and water"
+            }
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "id": "929f890f-e36d-822b-b7fe-644f7a48348c",
+                "name": "string",
+                "isDefault": true,
+                "isActive": true,
+                "createdAt": "1981-10-30T23:46:49.560Z",
+                "updatedAt": "2012-06-21T23:57:37.747Z"
+              }
+            }
+order: 1000

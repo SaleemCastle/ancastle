@@ -1,0 +1,4 @@
+workflows:
+    syncSpecToCollection:
+        - spec: ../postman/specs/expense-categories.yaml
+          collection: ../postman/collections/Expense Categories

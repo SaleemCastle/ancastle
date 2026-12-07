@@ -22,6 +22,7 @@ import { FulfilmentsModule } from './modules/fulfilments/fulfilments.module.js';
 import { InvoicesModule } from './modules/invoices/invoices.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { ReceivablesModule } from './modules/receivables/receivables.module.js';
+import { ExpenseCategoriesModule } from './modules/expense-categories/expense-categories.module.js';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ReceivablesModule } from './modules/receivables/receivables.module.js';
     InvoicesModule,
     PaymentsModule,
     ReceivablesModule,
+    ExpenseCategoriesModule,
   ],
 })
 export class AppModule {}

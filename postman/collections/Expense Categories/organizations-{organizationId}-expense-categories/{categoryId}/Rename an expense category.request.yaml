@@ -1,0 +1,39 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/expense-categories/:categoryId'
+method: PATCH
+headers:
+    - key: idempotency-key
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: (Required) UUID scoped to the verified organization; a key cannot be reused with a different command.
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+    - key: categoryId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "name": "Irrigation and water"
+        }
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("renames an expense category", function () {
+            pm.response.to.have.status(200);
+            pm.expect(pm.response.json().data.name).to.eql("Irrigation and water");
+          });
+examples: ./.resources/Rename an expense category.resources/examples
+order: 2000

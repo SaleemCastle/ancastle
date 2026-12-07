@@ -1,0 +1,26 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/expense-categories/:categoryId'
+method: GET
+headers:
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+    - key: categoryId
+      value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+      disabled: false
+      description: '(Required) '
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("returns a category envelope", function () {
+            pm.response.to.have.status(200);
+            pm.expect(pm.response.json().data).to.have.property("isDefault");
+          });
+examples: ./.resources/Get an expense category.resources/examples
+order: 1000

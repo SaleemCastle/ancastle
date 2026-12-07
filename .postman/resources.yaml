@@ -1,0 +1,7 @@
+localResources:
+    collections:
+        - ../postman/collections/Expense Categories
+    specs:
+        - ../postman/specs/expense-categories.yaml
+workspace:
+    id: ''
