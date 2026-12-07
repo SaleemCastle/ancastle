@@ -81,6 +81,10 @@ test('creates a category, records farm and shared costs, and reconciles the summ
                 );
                 return {
                     valid: form.checkValidity(),
+                    values: controls.map((control) => ({
+                        name: control.name,
+                        value: control.value,
+                    })),
                     invalid: controls
                         .filter((control) => !control.checkValidity())
                         .map((control) => ({
@@ -107,19 +111,9 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         });
         if (!draft) {
             const errors = await page.getByRole('alert').allInnerTexts();
-            const controls = await page
-                .locator('form:has(select[name="categoryId"])')
-                .evaluate((form: HTMLFormElement) =>
-                    Array.from(form.elements)
-                        .filter(
-                            (control): control is HTMLInputElement | HTMLSelectElement =>
-                                control instanceof HTMLInputElement ||
-                                control instanceof HTMLSelectElement,
-                        )
-                        .map((control) => ({ name: control.name, value: control.value })),
-                );
+            const body = await page.locator('body').innerText();
             throw new Error(
-                `Expense draft was not persisted; alerts=${JSON.stringify(errors)}, controls=${JSON.stringify(controls)}`,
+                `Expense draft was not persisted; alerts=${JSON.stringify(errors)}, form=${JSON.stringify(formState)}, page=${body.slice(-1200)}`,
             );
         }
         await page.goto(`/app/expenses/${draft!.id}?organization=${organization}`);
