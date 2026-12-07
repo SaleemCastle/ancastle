@@ -63,9 +63,9 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         await page.getByLabel('Date incurred', { exact: true }).fill(occurredOn);
         await page.getByLabel('Description', { exact: true }).fill(input.description);
         await page.locator('input[name="amount"]').fill(input.amount);
-        await page.getByLabel('Cost attribution', { exact: true }).selectOption(input.scope);
+        await page.locator('select[name="scope"]').selectOption(input.scope);
         if (input.scope === 'FARM')
-            await page.getByLabel('Farm', { exact: true }).selectOption(farm.id);
+            await page.locator('select[name="farmId"]').selectOption(farm.id);
         await page.getByRole('button', { name: 'Create draft', exact: true }).click();
         await expect(page.getByRole('status')).toContainText('Expense draft created.');
         await page.getByRole('link', { name: 'Open expense', exact: true }).click();
