@@ -106,3 +106,37 @@ export interface ExpenseListResponse {
     data: Expense[];
     meta: { page: number; pageSize: number; totalItems: number; totalPages: number };
 }
+
+export interface ExpenseCostSummaryByDate {
+    date: string;
+    amount: string;
+}
+
+export interface ExpenseCostSummaryByCategory {
+    categoryId: string;
+    categoryName: string;
+    amount: string;
+}
+
+export interface ExpenseCostSummaryByFarm {
+    farmId: string;
+    farmName: string;
+    amount: string;
+}
+
+/** Posted purchase costs, attributed to farms or kept separately as shared. */
+export interface ExpenseCostSummary {
+    currency: 'JMD';
+    occurredFrom: string | null;
+    occurredTo: string | null;
+    totalPosted: string;
+    farmAttributedTotal: string;
+    sharedUnallocatedTotal: string;
+    byDate: ExpenseCostSummaryByDate[];
+    byCategory: ExpenseCostSummaryByCategory[];
+    byFarm: ExpenseCostSummaryByFarm[];
+}
+
+export interface ExpenseCostSummaryResponse {
+    data: ExpenseCostSummary;
+}

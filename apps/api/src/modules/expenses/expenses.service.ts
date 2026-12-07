@@ -7,11 +7,13 @@ import type {
   ExpensePaymentStatus,
   ExpenseFeedUsageProvenance,
   ExpenseFeedUsageProvenanceListResponse,
+  ExpenseCostSummaryResponse,
 } from '@ancastle/types';
 import {
   expenseIdempotencyKeySchema,
   type CreateExpenseInput,
   type ExpenseQuery,
+  type ExpenseCostSummaryQuery,
   type ExpenseFeedUsageProvenanceQuery,
   type LinkFeedUsageProvenanceInput,
   type RecordExpensePaymentInput,
@@ -66,6 +68,11 @@ function moneyToCents(value: Prisma.Decimal | string): bigint {
   const [whole, fraction = '00'] =
     typeof value === 'string' ? value.split('.') : value.toFixed(2).split('.');
   return BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+
+function exactJmd(value: string): string {
+  const [whole, fraction = ''] = value.split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
 }
 
 function paymentStatus(record: ExpenseRecord): ExpensePaymentStatus {
@@ -283,6 +290,120 @@ export class ExpensesService {
             pageSize: query.pageSize,
             totalItems: Number(totalItems),
             totalPages: Math.ceil(Number(totalItems) / query.pageSize),
+          },
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async costSummary(
+    context: OrganizationContext,
+    query: ExpenseCostSummaryQuery,
+  ): Promise<ExpenseCostSummaryResponse> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const farmIds = await this.visibleFarmIds(tx, context, query.farmId);
+        const filters: Prisma.Sql[] = [
+          Prisma.sql`e."organizationId" = ${context.organizationId}::uuid`,
+          Prisma.sql`e.status = 'POSTED'::"ExpenseStatus"`,
+        ];
+        if (farmIds !== null) {
+          filters.push(
+            farmIds.length
+              ? Prisma.sql`(e.attribution = 'SHARED_UNALLOCATED'::"ExpenseAttribution" OR e."farmId" IN (${Prisma.join(farmIds.map((id) => Prisma.sql`${id}::uuid`))}))`
+              : Prisma.sql`e.attribution = 'SHARED_UNALLOCATED'::"ExpenseAttribution"`,
+          );
+        }
+        if (query.categoryId)
+          filters.push(Prisma.sql`e."categoryId" = ${query.categoryId}::uuid`);
+        if (query.farmId)
+          filters.push(Prisma.sql`e."farmId" = ${query.farmId}::uuid`);
+        if (query.attribution)
+          filters.push(
+            Prisma.sql`e.attribution = ${query.attribution}::"ExpenseAttribution"`,
+          );
+        if (query.occurredFrom)
+          filters.push(
+            Prisma.sql`e."occurredOn" >= ${new Date(`${query.occurredFrom}T00:00:00.000Z`)}::date`,
+          );
+        if (query.occurredTo)
+          filters.push(
+            Prisma.sql`e."occurredOn" <= ${new Date(`${query.occurredTo}T00:00:00.000Z`)}::date`,
+          );
+
+        const where = Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}`;
+        const fromWhere = Prisma.sql`FROM "expenses" e ${where}`;
+        const [totals] = await tx.$queryRaw<
+          {
+            totalPosted: string;
+            farmAttributedTotal: string;
+            sharedUnallocatedTotal: string;
+          }[]
+        >`
+          SELECT
+            COALESCE(sum(e.amount), 0)::text AS "totalPosted",
+            COALESCE(sum(e.amount) FILTER (WHERE e.attribution = 'FARM'::"ExpenseAttribution"), 0)::text AS "farmAttributedTotal",
+            COALESCE(sum(e.amount) FILTER (WHERE e.attribution = 'SHARED_UNALLOCATED'::"ExpenseAttribution"), 0)::text AS "sharedUnallocatedTotal"
+          ${fromWhere}
+        `;
+        const byDate = await tx.$queryRaw<{ date: string; amount: string }[]>`
+          SELECT to_char(e."occurredOn", 'YYYY-MM-DD') AS date, sum(e.amount)::text AS amount
+          ${fromWhere}
+          GROUP BY e."occurredOn"
+          ORDER BY e."occurredOn" ASC
+        `;
+        const byCategory = await tx.$queryRaw<
+          {
+            categoryId: string;
+            categoryName: string;
+            amount: string;
+          }[]
+        >`
+          SELECT e."categoryId", c.name AS "categoryName", sum(e.amount)::text AS amount
+          FROM "expenses" e
+          JOIN "expense_categories" c
+            ON c.id = e."categoryId" AND c."organizationId" = e."organizationId"
+          ${where}
+          GROUP BY e."categoryId", c.name
+          ORDER BY sum(e.amount) DESC, c.name ASC
+        `;
+        const byFarm = await tx.$queryRaw<
+          {
+            farmId: string;
+            farmName: string;
+            amount: string;
+          }[]
+        >`
+          SELECT e."farmId", f.name AS "farmName", sum(e.amount)::text AS amount
+          FROM "expenses" e
+          JOIN "farms" f
+            ON f.id = e."farmId" AND f."organizationId" = e."organizationId"
+          ${where}
+          AND e."farmId" IS NOT NULL
+          GROUP BY e."farmId", f.name
+          ORDER BY sum(e.amount) DESC, f.name ASC
+        `;
+        return {
+          data: {
+            currency: 'JMD',
+            occurredFrom: query.occurredFrom ?? null,
+            occurredTo: query.occurredTo ?? null,
+            totalPosted: exactJmd(totals!.totalPosted),
+            farmAttributedTotal: exactJmd(totals!.farmAttributedTotal),
+            sharedUnallocatedTotal: exactJmd(totals!.sharedUnallocatedTotal),
+            byDate: byDate.map((row) => ({
+              ...row,
+              amount: exactJmd(row.amount),
+            })),
+            byCategory: byCategory.map((row) => ({
+              ...row,
+              amount: exactJmd(row.amount),
+            })),
+            byFarm: byFarm.map((row) => ({
+              ...row,
+              amount: exactJmd(row.amount),
+            })),
           },
         };
       },
