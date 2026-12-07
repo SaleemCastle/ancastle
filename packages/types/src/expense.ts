@@ -10,6 +10,7 @@ export type ExpenseAttribution =
 export interface ExpenseCategory {
     id: string;
     name: string;
+    isDefault: boolean;
     isActive: boolean;
     createdAt: string;
     updatedAt: string;

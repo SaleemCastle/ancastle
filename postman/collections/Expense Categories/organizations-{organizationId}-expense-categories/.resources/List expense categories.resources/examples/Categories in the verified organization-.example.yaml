@@ -1,0 +1,59 @@
+$kind: http-example
+name: Categories in the verified organization.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/expense-categories?page=1&pageSize=20&search=string&isActive=true'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+        search: string
+        isActive: 'true'
+    pathVariables:
+        - key: organizationId
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": [
+                {
+                  "id": "37767c0b-d000-5cbb-2213-f266603d83a3",
+                  "name": "string",
+                  "isDefault": false,
+                  "isActive": true,
+                  "createdAt": "1999-12-08T03:07:31.920Z",
+                  "updatedAt": "1955-10-25T03:56:36.621Z"
+                },
+                {
+                  "id": "f18d213d-d698-6e14-50fc-2e88b68dd79c",
+                  "name": "string",
+                  "isDefault": true,
+                  "isActive": false,
+                  "createdAt": "1948-04-24T20:11:23.840Z",
+                  "updatedAt": "1965-10-01T15:02:21.260Z"
+                }
+              ],
+              "meta": {
+                "page": 6828,
+                "pageSize": 6,
+                "totalItems": 9047,
+                "totalPages": 5942
+              }
+            }
+order: 1000

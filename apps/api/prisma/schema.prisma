@@ -373,6 +373,7 @@ model InventoryMovement {
 model ExpenseCategory {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String   @db.Uuid
+  defaultKey     String?  @db.VarChar(40)
   name           String   @db.VarChar(120)
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
@@ -384,6 +385,7 @@ model ExpenseCategory {
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
+  @@unique([organizationId, defaultKey])
   @@index([organizationId, isActive, name])
   @@map("expense_categories")
 }

@@ -173,6 +173,8 @@ describe('AuthorizationService', () => {
         Permission.SUPPLIER_CREATE,
         Permission.SUPPLIER_UPDATE,
         Permission.SUPPLIER_DEACTIVATE,
+        Permission.EXPENSE_CATEGORY_READ,
+        Permission.EXPENSE_CATEGORY_MANAGE,
       ],
       [],
     ],
@@ -185,12 +187,18 @@ describe('AuthorizationService', () => {
         Permission.SUPPLIER_READ,
         Permission.SUPPLIER_CREATE,
         Permission.SUPPLIER_UPDATE,
+        Permission.EXPENSE_CATEGORY_READ,
+        Permission.EXPENSE_CATEGORY_MANAGE,
       ],
       [Permission.CUSTOMER_DEACTIVATE, Permission.SUPPLIER_DEACTIVATE],
     ],
     [
       MembershipRole.STAFF,
-      [Permission.CUSTOMER_READ, Permission.SUPPLIER_READ],
+      [
+        Permission.CUSTOMER_READ,
+        Permission.SUPPLIER_READ,
+        Permission.EXPENSE_CATEGORY_READ,
+      ],
       [
         Permission.CUSTOMER_CREATE,
         Permission.CUSTOMER_UPDATE,
@@ -198,6 +206,7 @@ describe('AuthorizationService', () => {
         Permission.SUPPLIER_CREATE,
         Permission.SUPPLIER_UPDATE,
         Permission.SUPPLIER_DEACTIVATE,
+        Permission.EXPENSE_CATEGORY_MANAGE,
       ],
     ],
   ] as const)(

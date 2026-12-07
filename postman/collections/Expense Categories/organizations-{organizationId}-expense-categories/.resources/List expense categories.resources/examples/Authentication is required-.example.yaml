@@ -1,0 +1,39 @@
+$kind: http-example
+name: Authentication is required.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/expense-categories?page=1&pageSize=20&search=string&isActive=true'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+        search: string
+        isActive: 'true'
+    pathVariables:
+        - key: organizationId
+          value: df25aefe-b38c-5c89-390b-2a98cc3d6af7
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 401
+    statusText: Unauthorized
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 3000

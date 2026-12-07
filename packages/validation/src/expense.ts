@@ -154,6 +154,7 @@ export const expenseCategorySchema = z
     .object({
         id,
         name: categoryName,
+        isDefault: z.boolean(),
         isActive: z.boolean(),
         createdAt: instant,
         updatedAt: instant,

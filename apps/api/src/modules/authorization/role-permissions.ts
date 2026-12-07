@@ -47,6 +47,8 @@ export const rolePermissions: Record<
     Permission.SUPPLIER_CREATE,
     Permission.SUPPLIER_UPDATE,
     Permission.SUPPLIER_DEACTIVATE,
+    Permission.EXPENSE_CATEGORY_READ,
+    Permission.EXPENSE_CATEGORY_MANAGE,
 
     Permission.INVENTORY_READ,
     Permission.INVENTORY_ITEM_MANAGE,
@@ -95,6 +97,8 @@ export const rolePermissions: Record<
     Permission.SUPPLIER_READ,
     Permission.SUPPLIER_CREATE,
     Permission.SUPPLIER_UPDATE,
+    Permission.EXPENSE_CATEGORY_READ,
+    Permission.EXPENSE_CATEGORY_MANAGE,
 
     Permission.INVENTORY_READ,
     Permission.INVENTORY_ITEM_MANAGE,
@@ -122,6 +126,7 @@ export const rolePermissions: Record<
     Permission.ORGANIZATION_READ,
     Permission.CUSTOMER_READ,
     Permission.SUPPLIER_READ,
+    Permission.EXPENSE_CATEGORY_READ,
     Permission.FARM_READ,
     Permission.INVENTORY_READ,
     Permission.INVENTORY_MOVEMENT_POST,
