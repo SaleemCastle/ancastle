@@ -266,6 +266,17 @@ export function ApplicationShell({
                                 Invoices
                             </Link>
                         )}
+                        {current?.permissions.includes('expense:read') && (
+                            <Link
+                                prefetch={false}
+                                aria-current={activePath === '/app/expenses' ? 'page' : undefined}
+                                href={applicationHref('/app/expenses', current.organization.id)}
+                                className={navigationClass('/app/expenses')}
+                            >
+                                <ReceiptText className="size-4" aria-hidden="true" />
+                                Expenses
+                            </Link>
+                        )}
                         {current?.permissions.includes('payment:read') && (
                             <Link
                                 prefetch={false}
