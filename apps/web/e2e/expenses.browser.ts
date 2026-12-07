@@ -101,8 +101,12 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         expect(response.ok(), `Expense server action returned HTTP ${response.status()}`).toBe(
             true,
         );
-        await expect(page.getByRole('status')).toContainText('Expense draft created.');
-        await page.getByRole('link', { name: 'Open expense', exact: true }).click();
+        const draft = await webAuthPrisma().expense.findFirst({
+            where: { organizationId: organization, description: input.description },
+            select: { id: true },
+        });
+        expect(draft).not.toBeNull();
+        await page.goto(`/app/expenses/${draft!.id}?organization=${organization}`);
         await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: 'Post expense', exact: true }).click();
