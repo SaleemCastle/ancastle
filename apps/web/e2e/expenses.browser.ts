@@ -62,7 +62,7 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         await categorySelect.selectOption(category!.id);
         await page.getByLabel('Date incurred', { exact: true }).fill(occurredOn);
         await page.getByLabel('Description', { exact: true }).fill(input.description);
-        await page.getByLabel('Amount (JMD)', { exact: true }).fill(input.amount);
+        await page.locator('input[name="amount"]').fill(input.amount);
         await page.getByLabel('Cost attribution', { exact: true }).selectOption(input.scope);
         if (input.scope === 'FARM')
             await page.getByLabel('Farm', { exact: true }).selectOption(farm.id);
