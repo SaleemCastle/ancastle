@@ -565,11 +565,42 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
       data: { organizationId, name: `Summary ${randomUUID()}` },
     });
     const occurredOn = '2025-03-14';
+    const sourceItem = await db.inventoryItem.create({
+      data: {
+        organizationId,
+        code: `SUMMARY-${randomUUID()}`,
+        name: 'Summary source feed',
+        unit: 'KG',
+        category: 'FEED',
+      },
+    });
+    const sourceReferences: {
+      type: 'INVENTORY_RECEIPT';
+      inventoryMovementId: string;
+    }[] = [];
+    for (let index = 0; index < 2; index += 1) {
+      const receipt = await db.inventoryMovement.create({
+        data: {
+          organizationId,
+          farmId,
+          inventoryItemId: sourceItem.id,
+          actorUserId: adminUserId,
+          quantity: '10.000',
+          reason: 'RECEIPT',
+          occurredAt: new Date(`${occurredOn}T00:00:00.000Z`),
+        },
+      });
+      sourceReferences.push({
+        type: 'INVENTORY_RECEIPT',
+        inventoryMovementId: receipt.id,
+      });
+    }
     const createAndPost = async (
       token: string,
       amount: string,
       attribution:
         { scope: 'FARM'; farmId: string } | { scope: 'SHARED_UNALLOCATED' },
+      references: typeof sourceReferences = [],
     ) => {
       const created = await request(app.getHttpServer())
         .post(basePath())
@@ -581,7 +612,7 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
           amount,
           description: 'Summary fixture',
           attribution,
-          sourceReferences: [],
+          sourceReferences: references,
         })
         .expect(201);
       await request(app.getHttpServer())
@@ -590,13 +621,52 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
         .set('idempotency-key', randomUUID())
         .send({})
         .expect(201);
+      return created.body.data.id as string;
     };
     await createAndPost(adminToken, '900.00', {
       scope: 'FARM',
       farmId: unassignedFarmId,
     });
-    await createAndPost(managerToken, '100.25', { scope: 'FARM', farmId });
+    const farmExpenseId = await createAndPost(
+      managerToken,
+      '100.25',
+      { scope: 'FARM', farmId },
+      sourceReferences,
+    );
     await createAndPost(managerToken, '5.10', { scope: 'SHARED_UNALLOCATED' });
+    const voidedExpenseId = await createAndPost(managerToken, '400.00', {
+      scope: 'FARM',
+      farmId,
+    });
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${voidedExpenseId}/void`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ reason: 'Duplicate summary fixture' })
+      .expect(201);
+    const firstPayment = await request(app.getHttpServer())
+      .post(`${basePath()}/${farmExpenseId}/payments`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ amount: '10.00', paymentDate: occurredOn, method: 'Cash' })
+      .expect(201);
+    const firstPaymentId = firstPayment.body.data.paymentEvents.find(
+      (event: { type: string }) => event.type === 'RECORDED',
+    ).id as string;
+    await request(app.getHttpServer())
+      .post(`${basePath()}/${farmExpenseId}/payments`)
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ amount: '5.00', paymentDate: occurredOn, method: 'Cash' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(
+        `${basePath()}/${farmExpenseId}/payment-events/${firstPaymentId}/reverse`,
+      )
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({ reason: 'Duplicate payment fixture' })
+      .expect(201);
     await request(app.getHttpServer())
       .post(basePath())
       .set('Authorization', bearer(managerToken))
