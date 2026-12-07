@@ -81,10 +81,6 @@ test('creates a category, records farm and shared costs, and reconciles the summ
                 );
                 return {
                     valid: form.checkValidity(),
-                    values: controls.map((control) => ({
-                        name: control.name,
-                        value: control.value,
-                    })),
                     invalid: controls
                         .filter((control) => !control.checkValidity())
                         .map((control) => ({
@@ -105,17 +101,12 @@ test('creates a category, records farm and shared costs, and reconciles the summ
         expect(response.ok(), `Expense server action returned HTTP ${response.status()}`).toBe(
             true,
         );
+        await expect(page.getByRole('status')).toContainText('Expense draft created.');
         const draft = await webAuthPrisma().expense.findFirst({
             where: { organizationId: organization, description: input.description },
             select: { id: true },
         });
-        if (!draft) {
-            const errors = await page.getByRole('alert').allInnerTexts();
-            const body = await page.locator('body').innerText();
-            throw new Error(
-                `Expense draft was not persisted; alerts=${JSON.stringify(errors)}, form=${JSON.stringify(formState)}, page=${body.slice(-1200)}`,
-            );
-        }
+        expect(draft).not.toBeNull();
         await page.goto(`/app/expenses/${draft!.id}?organization=${organization}`);
         await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
         await page.getByRole('checkbox').check();
