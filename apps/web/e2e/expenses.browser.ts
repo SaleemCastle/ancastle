@@ -76,7 +76,13 @@ test('creates a category, records farm and shared costs, and reconciles the summ
                 .getByRole('alert')
                 .innerText()
                 .catch(() => 'No user-facing error was rendered');
-            throw new Error(`Expense draft creation failed: ${alert}`);
+            const body = await page
+                .locator('body')
+                .innerText()
+                .catch(() => 'Page content unavailable');
+            throw new Error(
+                `Expense draft creation failed at ${page.url()}: ${alert}; page: ${body.slice(0, 800)}`,
+            );
         }
         await page.getByRole('link', { name: 'Open expense', exact: true }).click();
         await expect(page.getByRole('heading', { name: input.description })).toBeVisible();
