@@ -5,6 +5,7 @@ import {
     type Expense,
     type ExpenseAttribution,
     type ExpenseCategory,
+    type ExpenseCostSummaryResponse,
     type ExpenseFeedUsageProvenance,
     type ExpenseFeedUsageProvenanceListResponse,
     type ExpenseLifecycleEvent,
@@ -181,6 +182,63 @@ export const expenseQuerySchema = paginationQuerySchema
         }
     });
 
+export const expenseCostSummaryQuerySchema = z
+    .object({
+        categoryId: id.optional(),
+        farmId: id.optional(),
+        attribution: z.enum(['FARM', 'SHARED_UNALLOCATED']).optional(),
+        occurredFrom: occurredOn.optional(),
+        occurredTo: occurredOn.optional(),
+    })
+    .strict()
+    .superRefine((value, context) => {
+        if (value.occurredFrom && value.occurredTo && value.occurredFrom > value.occurredTo) {
+            context.addIssue({
+                code: 'custom',
+                path: ['occurredFrom'],
+                message: 'Occurred date range is invalid',
+            });
+        }
+        if (value.farmId && value.attribution === 'SHARED_UNALLOCATED') {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'Farm and shared-unallocated filters cannot be combined',
+            });
+        }
+    });
+
+const aggregateMoney = z.string().regex(/^(?:0|[1-9]\d*)\.\d{2}$/);
+export const expenseCostSummaryResponseSchema = z
+    .object({
+        data: z
+            .object({
+                currency: z.literal('JMD'),
+                occurredFrom: occurredOn.nullable(),
+                occurredTo: occurredOn.nullable(),
+                totalPosted: aggregateMoney,
+                farmAttributedTotal: aggregateMoney,
+                sharedUnallocatedTotal: aggregateMoney,
+                byDate: z.array(z.object({ date: occurredOn, amount: aggregateMoney }).strict()),
+                byCategory: z.array(
+                    z
+                        .object({
+                            categoryId: id,
+                            categoryName: categoryName,
+                            amount: aggregateMoney,
+                        })
+                        .strict(),
+                ),
+                byFarm: z.array(
+                    z
+                        .object({ farmId: id, farmName: z.string().min(1), amount: aggregateMoney })
+                        .strict(),
+                ),
+            })
+            .strict(),
+    })
+    .strict() satisfies z.ZodType<ExpenseCostSummaryResponse>;
+
 export const expenseCategorySchema = z
     .object({
         id,
@@ -270,3 +328,4 @@ export type LinkFeedUsageProvenanceInput = z.infer<typeof linkFeedUsageProvenanc
 export type ExpenseFeedUsageProvenanceQuery = z.infer<typeof expenseFeedUsageProvenanceQuerySchema>;
 export type ExpenseRequestHeaders = z.infer<typeof expenseRequestHeadersSchema>;
 export type ExpenseQuery = z.infer<typeof expenseQuerySchema>;
+export type ExpenseCostSummaryQuery = z.infer<typeof expenseCostSummaryQuerySchema>;

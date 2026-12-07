@@ -559,6 +559,161 @@ describe('Expense recording API (HTTP + isolated PostgreSQL)', () => {
     await request(app.getHttpServer()).get(basePath()).expect(401);
   }, 120_000);
 
+  it('summarizes only posted costs with exact JMD totals and authorized farm scope', async () => {
+    const db = database.prisma;
+    const summaryCategory = await db.expenseCategory.create({
+      data: { organizationId, name: `Summary ${randomUUID()}` },
+    });
+    const occurredOn = '2025-03-14';
+    const createAndPost = async (
+      token: string,
+      amount: string,
+      attribution:
+        { scope: 'FARM'; farmId: string } | { scope: 'SHARED_UNALLOCATED' },
+    ) => {
+      const created = await request(app.getHttpServer())
+        .post(basePath())
+        .set('Authorization', bearer(token))
+        .set('idempotency-key', randomUUID())
+        .send({
+          categoryId: summaryCategory.id,
+          occurredOn,
+          amount,
+          description: 'Summary fixture',
+          attribution,
+          sourceReferences: [],
+        })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`${basePath()}/${created.body.data.id}/post`)
+        .set('Authorization', bearer(token))
+        .set('idempotency-key', randomUUID())
+        .send({})
+        .expect(201);
+    };
+    await createAndPost(adminToken, '900.00', {
+      scope: 'FARM',
+      farmId: unassignedFarmId,
+    });
+    await createAndPost(managerToken, '100.25', { scope: 'FARM', farmId });
+    await createAndPost(managerToken, '5.10', { scope: 'SHARED_UNALLOCATED' });
+    await request(app.getHttpServer())
+      .post(basePath())
+      .set('Authorization', bearer(managerToken))
+      .set('idempotency-key', randomUUID())
+      .send({
+        categoryId: summaryCategory.id,
+        occurredOn,
+        amount: '999.00',
+        description: 'Draft excluded from cost summary',
+        attribution: { scope: 'FARM', farmId },
+        sourceReferences: [],
+      })
+      .expect(201);
+
+    const filters = {
+      categoryId: summaryCategory.id,
+      occurredFrom: occurredOn,
+      occurredTo: occurredOn,
+    };
+    const managerSummary = await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(managerToken))
+      .query(filters)
+      .expect(200);
+    expect(managerSummary.body.data).toMatchObject({
+      currency: 'JMD',
+      occurredFrom: occurredOn,
+      occurredTo: occurredOn,
+      totalPosted: '105.35',
+      farmAttributedTotal: '100.25',
+      sharedUnallocatedTotal: '5.10',
+      byDate: [{ date: occurredOn, amount: '105.35' }],
+      byCategory: [{ categoryId: summaryCategory.id, amount: '105.35' }],
+      byFarm: [{ farmId, farmName: 'Assigned farm', amount: '100.25' }],
+    });
+
+    const staffSummary = await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(staffToken))
+      .query(filters)
+      .expect(200);
+    expect(staffSummary.body.data.totalPosted).toBe('105.35');
+    const organizationSummary = await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(adminToken))
+      .query(filters)
+      .expect(200);
+    expect(organizationSummary.body.data).toMatchObject({
+      totalPosted: '1005.35',
+      farmAttributedTotal: '1000.25',
+      sharedUnallocatedTotal: '5.10',
+    });
+    const foreignExpense = await request(app.getHttpServer())
+      .post(basePath(foreignOrganizationId))
+      .set('Authorization', bearer(adminToken))
+      .set('idempotency-key', randomUUID())
+      .send({
+        categoryId: foreignCategoryId,
+        occurredOn,
+        amount: '8000.00',
+        description: 'Foreign tenant summary fixture',
+        attribution: { scope: 'FARM', farmId: foreignFarmId },
+        sourceReferences: [],
+      })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(
+        `${basePath(foreignOrganizationId)}/${foreignExpense.body.data.id}/post`,
+      )
+      .set('Authorization', bearer(adminToken))
+      .set('idempotency-key', randomUUID())
+      .send({})
+      .expect(201);
+    const isolatedSummary = await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(adminToken))
+      .query({
+        categoryId: foreignCategoryId,
+        occurredFrom: occurredOn,
+        occurredTo: occurredOn,
+      })
+      .expect(200);
+    expect(isolatedSummary.body.data.totalPosted).toBe('0.00');
+    const emptyCategory = await db.expenseCategory.create({
+      data: { organizationId, name: `Empty ${randomUUID()}` },
+    });
+    const emptySummary = await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(adminToken))
+      .query({ categoryId: emptyCategory.id })
+      .expect(200);
+    expect(emptySummary.body.data).toMatchObject({
+      totalPosted: '0.00',
+      farmAttributedTotal: '0.00',
+      sharedUnallocatedTotal: '0.00',
+      byDate: [],
+      byCategory: [],
+      byFarm: [],
+    });
+    const farmSummary = await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(managerToken))
+      .query({ ...filters, farmId })
+      .expect(200);
+    expect(farmSummary.body.data).toMatchObject({
+      totalPosted: '100.25',
+      farmAttributedTotal: '100.25',
+      sharedUnallocatedTotal: '0.00',
+    });
+    await request(app.getHttpServer())
+      .get(`${basePath()}/summary`)
+      .set('Authorization', bearer(managerToken))
+      .query({ ...filters, occurredFrom: 'not-a-date' })
+      .expect(400);
+    await request(app.getHttpServer()).get(`${basePath()}/summary`).expect(401);
+  }, 120_000);
+
   it('rejects previously issued staff tokens after membership, user, or organization deactivation', async () => {
     const db = database.prisma;
     await db.organizationMembership.update({

@@ -6,6 +6,8 @@ import {
     expenseAmountSchema,
     expenseCategorySchema,
     expenseCategoryQuerySchema,
+    expenseCostSummaryQuerySchema,
+    expenseCostSummaryResponseSchema,
     expenseFeedUsageProvenanceListResponseSchema,
     expenseFeedUsageProvenanceQuerySchema,
     expenseQuerySchema,
@@ -203,6 +205,39 @@ describe('expense contracts', () => {
         });
         expect(expenseSchema.safeParse({ ...output, amount: 1234.5 }).success).toBe(false);
         expect(expenseSchema.safeParse({ ...output, paidAmount: '0.00' }).success).toBe(false);
+    });
+
+    it('validates cost summary filters and exact grouped JMD amounts', () => {
+        expect(
+            expenseCostSummaryQuerySchema.safeParse({
+                occurredFrom: '2026-12-31',
+                occurredTo: '2026-12-01',
+            }).success,
+        ).toBe(false);
+        expect(
+            expenseCostSummaryQuerySchema.safeParse({ farmId, attribution: 'SHARED_UNALLOCATED' })
+                .success,
+        ).toBe(false);
+        const response = {
+            data: {
+                currency: 'JMD',
+                occurredFrom: '2026-12-01',
+                occurredTo: null,
+                totalPosted: '100000000000000000000000000000000.01',
+                farmAttributedTotal: '75.01',
+                sharedUnallocatedTotal: '25.00',
+                byDate: [{ date: '2026-12-01', amount: '100.01' }],
+                byCategory: [{ categoryId: id, categoryName: 'Feed', amount: '100.01' }],
+                byFarm: [{ farmId, farmName: 'Farm One', amount: '75.01' }],
+            },
+        };
+        expect(expenseCostSummaryResponseSchema.parse(response)).toEqual(response);
+        expect(
+            expenseCostSummaryResponseSchema.safeParse({
+                ...response,
+                data: { ...response.data, totalPosted: 100.01 },
+            }).success,
+        ).toBe(false);
     });
 
     it('keeps feed usage provenance quantity-only and validates receipt links strictly', () => {

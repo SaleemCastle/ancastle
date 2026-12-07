@@ -328,6 +328,18 @@ export default function ExpensesPage({
                                 </Link>
                             </p>
                         )}
+                        <p className="text-sm">
+                            <Link
+                                className="font-medium underline"
+                                prefetch={false}
+                                href={applicationHref(
+                                    '/app/expenses/summary',
+                                    current.organization.id,
+                                )}
+                            >
+                                View cost summary
+                            </Link>
+                        </p>
                     </div>
                 );
             }}

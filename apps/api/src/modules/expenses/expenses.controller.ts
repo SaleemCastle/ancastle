@@ -13,10 +13,12 @@ import type {
   ExpenseFeedUsageProvenanceListResponse,
   ExpenseListResponse,
   ExpenseResponse,
+  ExpenseCostSummaryResponse,
 } from '@ancastle/types';
 import {
   createExpenseSchema,
   expenseFeedUsageProvenanceQuerySchema,
+  expenseCostSummaryQuerySchema,
   expenseQuerySchema,
   linkFeedUsageProvenanceSchema,
   postExpenseSchema,
@@ -27,6 +29,7 @@ import {
   voidExpenseSchema,
   type CreateExpenseInput,
   type ExpenseFeedUsageProvenanceQuery,
+  type ExpenseCostSummaryQuery,
   type ExpenseQuery,
   type LinkFeedUsageProvenanceInput,
   type RecordExpensePaymentInput,
@@ -89,6 +92,16 @@ export class ExpensesController {
     @Query(new ZodValidationPipe(expenseQuerySchema)) query: ExpenseQuery,
   ): Promise<ExpenseListResponse> {
     return this.expenses.list(context, query);
+  }
+
+  @Get('summary')
+  @RequirePermissions(Permission.EXPENSE_READ)
+  costSummary(
+    @CurrentOrganization() context: OrganizationContext,
+    @Query(new ZodValidationPipe(expenseCostSummaryQuerySchema))
+    query: ExpenseCostSummaryQuery,
+  ): Promise<ExpenseCostSummaryResponse> {
+    return this.expenses.costSummary(context, query);
   }
 
   @Get(':expenseId')
