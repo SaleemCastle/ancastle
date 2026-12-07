@@ -9,6 +9,7 @@
         "test": "vitest run",
         "test:e2e": "node e2e/run-poultry.mjs playwright.config.ts",
         "test:e2e:expenses": "node e2e/run-poultry.mjs playwright.expenses.config.ts",
+        "test:e2e:finance-workflow": "node e2e/run-poultry.mjs playwright.finance-workflow.config.ts",
         "lint": "eslint",
         "typecheck": "next typegen && tsc --noEmit"
     },

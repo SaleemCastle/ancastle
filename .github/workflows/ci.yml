@@ -94,8 +94,14 @@ jobs:
             - name: Build
               run: pnpm build
 
-            - name: Install Chromium for expense workflow browser test
+            - name: Install Chromium for browser workflow tests
               run: pnpm --filter @ancastle/web exec playwright install --with-deps chromium
+
+            - name: Validate invoice-to-payment-to-statement workflow
+              run: pnpm --filter @ancastle/web test:e2e:finance-workflow
+              env:
+                  ANCASTLE_E2E_SALES_FULFILMENT: '1'
+                  ANCASTLE_E2E_INVOICE_ISSUANCE: '1'
 
             - name: Validate expense workflow in browser
               run: pnpm --filter @ancastle/web test:e2e:expenses
