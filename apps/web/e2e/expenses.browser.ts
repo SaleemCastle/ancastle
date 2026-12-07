@@ -48,7 +48,9 @@ test('creates a category, records farm and shared costs, and reconciles the summ
     }) {
         await page.goto('/app/expenses/new?organization=' + organization);
         const categorySelect = page.locator('select[name="categoryId"]');
-        if (!(await categorySelect.isVisible({ timeout: 15_000 }).catch(() => false))) {
+        try {
+            await expect(categorySelect).toBeVisible({ timeout: 30_000 });
+        } catch {
             const pageText = await page
                 .locator('body')
                 .innerText()
