@@ -30,7 +30,7 @@ function expenseInput(form: FormData): CreateExpenseInput {
     const attribution =
         scope === 'SHARED_UNALLOCATED' ? { scope } : { scope, farmId: value(form, 'farmId') };
     const reference = value(form, 'reference');
-    const supplierId = value(form, 'supplierId');
+    const supplierId = form.getAll('supplierId').length === 0 ? '' : value(form, 'supplierId');
     return validateForm(createExpenseSchema, {
         categoryId: value(form, 'categoryId'),
         occurredOn: value(form, 'occurredOn'),

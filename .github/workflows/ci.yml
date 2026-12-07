@@ -16,7 +16,7 @@ jobs:
     quality:
         name: Quality Checks
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        timeout-minutes: 20
 
         env:
             DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ancastle_farms_test
@@ -93,6 +93,12 @@ jobs:
 
             - name: Build
               run: pnpm build
+
+            - name: Install Chromium for expense workflow browser test
+              run: pnpm --filter @ancastle/web exec playwright install --with-deps chromium
+
+            - name: Validate expense workflow in browser
+              run: pnpm --filter @ancastle/web test:e2e:expenses
 
             - name: Check formatting
               run: pnpm format:check
