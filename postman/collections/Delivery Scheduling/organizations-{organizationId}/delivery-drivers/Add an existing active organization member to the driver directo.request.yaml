@@ -1,0 +1,22 @@
+$kind: http-request
+name: Add an existing active organization member to the driver directory
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers'
+method: POST
+headers:
+    Content-Type: application/json
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "userId": "21a47c01-2adb-52eb-a234-4df33a0af005"
+        }
+settings: {}
+examples: ./.resources/Add an existing active organization member to the driver directo.resources/examples
+order: 2000

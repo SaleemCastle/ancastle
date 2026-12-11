@@ -1,0 +1,132 @@
+$kind: http-example
+name: Delivery runs in the verified farm.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs?page=1&pageSize=20&status=PARTIALLY_COMPLETED&method=PICKUP&driverId=dfa5f7b3-e080-4aab-85b7-14c249ddeda2&scheduledDateFrom=1966-12-27&scheduledDateTo=1966-12-27'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+        status: PARTIALLY_COMPLETED
+        method: PICKUP
+        driverId: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+        scheduledDateFrom: 1966-12-27
+        scheduledDateTo: 1966-12-27
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": [
+                {
+                  "id": "db9bae0a-33ac-b711-bdbb-3a280ab48ebc",
+                  "farmId": "2a4f0bcc-5413-0850-d9c8-5b769d8a9a73",
+                  "scheduledDate": "1952-11-28",
+                  "status": "CANCELLED",
+                  "assignedDriverId": "b3c183b2-ccd6-aaee-547e-409bdc2a1909",
+                  "assignedVehicleId": "a81dbe67-e586-28fc-da2a-a9c1f3a59239",
+                  "version": 2937,
+                  "stops": [
+                    {
+                      "deliveryAddress": "string",
+                      "deliveryInstructions": "string",
+                      "id": "38bb5036-fc8d-f182-f337-977b80fbd04f",
+                      "lines": [
+                        {
+                          "value": "<Error: Too many levels of nesting to fake this schema>"
+                        }
+                      ],
+                      "method": "PICKUP",
+                      "orderId": "4be71353-7249-9760-526d-244fcd739a27",
+                      "scheduledTime": "20:00",
+                      "status": "COMPLETED"
+                    },
+                    {
+                      "deliveryAddress": "string",
+                      "deliveryInstructions": "string",
+                      "id": "39d6a9e7-1a7a-5977-6c34-497a532d710f",
+                      "lines": [
+                        {
+                          "value": "<Error: Too many levels of nesting to fake this schema>"
+                        }
+                      ],
+                      "method": "PICKUP",
+                      "orderId": "1323eb3d-bea5-e0da-ded6-4609799817ee",
+                      "scheduledTime": "21:30",
+                      "status": "COMPLETED"
+                    }
+                  ],
+                  "createdAt": "1985-03-20T22:45:19.729Z",
+                  "updatedAt": "1994-02-16T14:18:31.366Z"
+                },
+                {
+                  "id": "f1cd1aa1-0264-95a9-ef75-e35b6ef7fe3e",
+                  "farmId": "53252e3d-52c9-d029-3a4f-016db7923706",
+                  "scheduledDate": "1999-10-21",
+                  "status": "COMPLETED",
+                  "assignedDriverId": "8b7f0412-a948-29f0-97a8-6bc028a853d1",
+                  "assignedVehicleId": "269c38c9-419b-268d-effb-013de2375004",
+                  "version": 6238,
+                  "stops": [
+                    {
+                      "deliveryAddress": "string",
+                      "deliveryInstructions": "string",
+                      "id": "27a006bb-d77f-4fcf-4c54-d85d1796ecaf",
+                      "lines": [
+                        {
+                          "value": "<Error: Too many levels of nesting to fake this schema>"
+                        }
+                      ],
+                      "method": "PICKUP",
+                      "orderId": "e515b44a-4257-003e-4344-5a512970af99",
+                      "scheduledTime": "01:06",
+                      "status": "COMPLETED"
+                    },
+                    {
+                      "deliveryAddress": "string",
+                      "deliveryInstructions": "string",
+                      "id": "e27baf15-68dc-4901-d497-4a859f7ef074",
+                      "lines": [
+                        {
+                          "value": "<Error: Too many levels of nesting to fake this schema>"
+                        }
+                      ],
+                      "method": "DELIVERY",
+                      "orderId": "1f7555cc-c110-c11f-a5c3-2f3cf24be879",
+                      "scheduledTime": "10:13",
+                      "status": "IN_TRANSIT"
+                    }
+                  ],
+                  "createdAt": "2009-05-22T13:49:15.149Z",
+                  "updatedAt": "1999-07-05T08:04:57.078Z"
+                }
+              ],
+              "meta": {
+                "page": 8216,
+                "pageSize": 9222,
+                "totalItems": 6697,
+                "totalPages": 7169
+              }
+            }
+order: 1000

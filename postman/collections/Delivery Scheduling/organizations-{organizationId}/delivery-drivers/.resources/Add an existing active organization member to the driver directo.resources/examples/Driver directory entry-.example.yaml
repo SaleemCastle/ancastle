@@ -1,0 +1,42 @@
+$kind: http-example
+name: Driver directory entry.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "userId": "21a47c01-2adb-52eb-a234-4df33a0af005"
+            }
+response:
+    statusCode: 201
+    statusText: Created
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "userId": "b1cbc7df-57f9-09fd-17cc-a115b0b90250",
+                "displayName": "string",
+                "isAvailable": false,
+                "isActive": false,
+                "membershipActive": false,
+                "createdAt": "2000-07-05T16:31:10.502Z",
+                "updatedAt": "2010-12-14T00:34:41.916Z"
+              }
+            }
+order: 1000

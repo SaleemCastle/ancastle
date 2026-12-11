@@ -1,0 +1,181 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import {
+  assignDeliveryRunSchema,
+  createDeliveryRunSchema,
+  deliveryCancelSchema,
+  deliveryEventQuerySchema,
+  deliveryExpectedVersionQuerySchema,
+  deliveryRunQuerySchema,
+  rescheduleDeliveryRunSchema,
+  resourceIdSchema,
+  type AssignDeliveryRunInputType,
+  type CreateDeliveryRunInputType,
+  type DeliveryRunQuery,
+  type DeliveryEventQuery,
+  type RescheduleDeliveryRunInputType,
+  type DeliveryTransitionInputType,
+} from '@ancastle/validation';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { AuthorizationGuard } from '../authorization/authorization.guard.js';
+import { CurrentFarm } from '../authorization/current-farm.decorator.js';
+import { CurrentOrganization } from '../authorization/current-organization.decorator.js';
+import type { FarmContext } from '../authorization/farm-context.js';
+import { FarmAccessGuard } from '../authorization/farm-access.guard.js';
+import { FarmParam } from '../authorization/farm-param.decorator.js';
+import type { OrganizationContext } from '../authorization/organization-context.js';
+import { Permission } from '../authorization/permissions.js';
+import {
+  OrganizationParam,
+  RequirePermissions,
+} from '../authorization/require-permissions.decorator.js';
+import { DeliveryRunsService } from './delivery-runs.service.js';
+
+@Controller('organizations/:organizationId/farms/:farmId/delivery-runs')
+@UseGuards(AuthGuard, AuthorizationGuard, FarmAccessGuard)
+@OrganizationParam()
+@FarmParam()
+export class DeliveryRunsController {
+  constructor(private readonly runs: DeliveryRunsService) {}
+
+  @Get()
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_READ)
+  list(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Query(new ZodValidationPipe(deliveryRunQuerySchema))
+    query: DeliveryRunQuery,
+  ) {
+    if (query.farmId && query.farmId !== farm.farmId)
+      throw new BusinessException(
+        'FORBIDDEN',
+        'You do not have permission to perform this action',
+        403,
+      );
+    return this.runs.list(context, farm.farmId, query);
+  }
+
+  @Post()
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_MANAGE)
+  async create(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(createDeliveryRunSchema))
+    input: CreateDeliveryRunInputType,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.runs.create(context, farm.farmId, key, input);
+    response.status(result.status);
+    return { data: result.data };
+  }
+
+  @Get(':runId')
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_READ)
+  async get(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+  ) {
+    return { data: await this.runs.get(context, farm.farmId, id) };
+  }
+
+  @Get(':runId/events')
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_READ)
+  async listEvents(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Query(new ZodValidationPipe(deliveryEventQuerySchema))
+    query: DeliveryEventQuery,
+  ) {
+    return this.runs.listEvents(context, farm.farmId, id, query);
+  }
+
+  @Put(':runId/assignment')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_MANAGE)
+  async assign(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(assignDeliveryRunSchema))
+    input: AssignDeliveryRunInputType,
+  ) {
+    const result = await this.runs.assign(context, farm.farmId, id, key, input);
+    return { data: result.data };
+  }
+
+  @Delete(':runId/assignment')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_MANAGE)
+  async unassign(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Headers('idempotency-key') key: string,
+    @Query(new ZodValidationPipe(deliveryExpectedVersionQuerySchema))
+    query: { expectedVersion: number },
+  ) {
+    const result = await this.runs.unassign(
+      context,
+      farm.farmId,
+      id,
+      key,
+      query.expectedVersion,
+    );
+    return { data: result.data };
+  }
+
+  @Post(':runId/reschedule')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_MANAGE)
+  async reschedule(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(rescheduleDeliveryRunSchema))
+    input: RescheduleDeliveryRunInputType,
+  ) {
+    const result = await this.runs.reschedule(
+      context,
+      farm.farmId,
+      id,
+      key,
+      input,
+    );
+    return { data: result.data };
+  }
+
+  @Post(':runId/cancel')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_MANAGE)
+  async cancel(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(deliveryCancelSchema))
+    input: Extract<DeliveryTransitionInputType, { action: 'CANCEL' }>,
+  ) {
+    const result = await this.runs.cancel(context, farm.farmId, id, key, input);
+    return { data: result.data };
+  }
+}

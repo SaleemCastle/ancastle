@@ -66,6 +66,11 @@ export interface AssignDeliveryRunInput {
     expectedVersion: number;
 }
 
+export interface RescheduleDeliveryRunInput {
+    scheduledDate: string;
+    expectedVersion: number;
+}
+
 export type DeliveryTransitionInput =
     | { action: 'READY'; expectedVersion: number }
     | { action: 'DISPATCH'; expectedVersion: number }

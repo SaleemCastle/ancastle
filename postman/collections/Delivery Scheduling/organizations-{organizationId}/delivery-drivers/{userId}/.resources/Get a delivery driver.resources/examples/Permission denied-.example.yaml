@@ -1,0 +1,38 @@
+$kind: http-example
+name: Permission denied.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers/:userId'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: userId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 403
+    statusText: Forbidden
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 3000

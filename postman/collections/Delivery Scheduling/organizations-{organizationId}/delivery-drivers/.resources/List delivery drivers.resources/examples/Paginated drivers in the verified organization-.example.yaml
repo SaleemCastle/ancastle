@@ -1,0 +1,62 @@
+$kind: http-example
+name: Paginated drivers in the verified organization.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers?page=1&pageSize=20&search=string&isActive=true&isAvailable=true'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+        search: string
+        isActive: 'true'
+        isAvailable: 'true'
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": [
+                {
+                  "userId": "cd12f9d4-be6e-ebf4-72a7-2fdc75988d3f",
+                  "displayName": "string",
+                  "isAvailable": true,
+                  "isActive": true,
+                  "membershipActive": true,
+                  "createdAt": "1996-03-11T00:12:46.957Z",
+                  "updatedAt": "2007-02-24T07:12:43.348Z"
+                },
+                {
+                  "userId": "f9610b82-ed5c-26c4-9d94-0f45490c5cd0",
+                  "displayName": "string",
+                  "isAvailable": true,
+                  "isActive": true,
+                  "membershipActive": false,
+                  "createdAt": "2000-08-09T01:34:07.697Z",
+                  "updatedAt": "1970-10-04T22:43:18.138Z"
+                }
+              ],
+              "meta": {
+                "page": 5827,
+                "pageSize": 3899,
+                "totalItems": 4016,
+                "totalPages": 9008
+              }
+            }
+order: 1000

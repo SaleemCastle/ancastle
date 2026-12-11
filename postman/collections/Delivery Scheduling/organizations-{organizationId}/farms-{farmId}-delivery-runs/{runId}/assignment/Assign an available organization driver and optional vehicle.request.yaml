@@ -1,0 +1,37 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/assignment'
+method: PUT
+headers:
+    - key: Idempotency-Key
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: runId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "driverId": "77218366-c22f-65fa-43dd-ae7afb80d74d",
+          "vehicleId": "def6bc71-694b-df64-84b8-5c834bd67722",
+          "expectedVersion": 4482
+        }
+settings: {}
+examples: ./.resources/Assign an available organization driver and optional vehicle.resources/examples
+order: 1000

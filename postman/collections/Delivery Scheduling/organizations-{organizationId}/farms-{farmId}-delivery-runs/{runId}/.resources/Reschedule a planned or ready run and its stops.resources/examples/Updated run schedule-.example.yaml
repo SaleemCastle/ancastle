@@ -1,0 +1,87 @@
+$kind: http-example
+name: Updated run schedule.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/reschedule'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Idempotency-Key
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "scheduledDate": "1972-02-09",
+              "expectedVersion": 7709
+            }
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "id": "ea6e2622-fb62-2119-d47f-a6c55259dd00",
+                "farmId": "7dc9f8ff-583c-a5e8-f0b0-bc879e7a1e61",
+                "scheduledDate": "2004-07-13",
+                "status": "PARTIALLY_COMPLETED",
+                "assignedDriverId": "146e11c2-f21f-0bfa-e7aa-1e62d13879f9",
+                "assignedVehicleId": "a2020330-2d18-5092-c881-cf7ae4dfbab3",
+                "version": 4559,
+                "stops": [
+                  {
+                    "deliveryAddress": "string",
+                    "deliveryInstructions": "string",
+                    "id": "27e9badf-a326-3353-fb65-06de6d39d95b",
+                    "lines": [
+                      {
+                        "value": "<Error: Too many levels of nesting to fake this schema>"
+                      }
+                    ],
+                    "method": "PICKUP",
+                    "orderId": "7bc14c3c-5acf-ca7e-1beb-a2e0d5bff7f0",
+                    "scheduledTime": "18:07",
+                    "status": "CANCELLED"
+                  },
+                  {
+                    "deliveryAddress": "string",
+                    "deliveryInstructions": "string",
+                    "id": "2af845c8-2cfd-16a1-d490-77a937971846",
+                    "lines": [
+                      {
+                        "value": "<Error: Too many levels of nesting to fake this schema>"
+                      }
+                    ],
+                    "method": "PICKUP",
+                    "orderId": "55c4ce72-c352-6734-786d-e48f4ccea876",
+                    "scheduledTime": "20:08",
+                    "status": "CANCELLED"
+                  }
+                ],
+                "createdAt": "1994-05-10T12:51:37.014Z",
+                "updatedAt": "1953-09-28T20:43:55.732Z"
+              }
+            }
+order: 1000

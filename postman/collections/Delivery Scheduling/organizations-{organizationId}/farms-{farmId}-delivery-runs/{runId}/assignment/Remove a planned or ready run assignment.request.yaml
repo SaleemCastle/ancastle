@@ -1,0 +1,32 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/assignment?expectedVersion=5675'
+method: DELETE
+headers:
+    - key: Idempotency-Key
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: Accept
+      value: application/json
+queryParams:
+    - key: expectedVersion
+      value: '5675'
+      disabled: false
+      description: '(Required) '
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: runId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/Remove a planned or ready run assignment.resources/examples
+order: 2000

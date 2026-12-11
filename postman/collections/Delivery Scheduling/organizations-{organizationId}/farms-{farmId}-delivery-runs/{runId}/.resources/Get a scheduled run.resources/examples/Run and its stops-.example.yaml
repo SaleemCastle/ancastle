@@ -1,0 +1,79 @@
+$kind: http-example
+name: Run and its stops.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "id": "da1b0d84-d780-8a71-d124-93e789f7c254",
+                "farmId": "0203c268-f63e-64e8-5c39-6f3c6d78b9b7",
+                "scheduledDate": "1953-11-28",
+                "status": "CANCELLED",
+                "assignedDriverId": "a7476467-6346-0190-9960-facba841fcf4",
+                "assignedVehicleId": "9142cee2-27a6-e740-2f7f-f503853f77ff",
+                "version": 4799,
+                "stops": [
+                  {
+                    "deliveryAddress": "string",
+                    "deliveryInstructions": "string",
+                    "id": "20b442aa-b9c5-6f35-3c17-94991532a221",
+                    "lines": [
+                      {
+                        "value": "<Error: Too many levels of nesting to fake this schema>"
+                      }
+                    ],
+                    "method": "DELIVERY",
+                    "orderId": "aa8f6470-4777-f9c9-c33a-f5446aec2d1d",
+                    "scheduledTime": "22:48",
+                    "status": "IN_TRANSIT"
+                  },
+                  {
+                    "deliveryAddress": "string",
+                    "deliveryInstructions": "string",
+                    "id": "0a436dae-f609-beba-6764-49684bc58f43",
+                    "lines": [
+                      {
+                        "value": "<Error: Too many levels of nesting to fake this schema>"
+                      }
+                    ],
+                    "method": "PICKUP",
+                    "orderId": "6b64c23b-55c5-6cf1-9bfd-3f2335f9888c",
+                    "scheduledTime": "12:18",
+                    "status": "IN_TRANSIT"
+                  }
+                ],
+                "createdAt": "1947-07-22T05:32:59.712Z",
+                "updatedAt": "2024-01-30T04:12:59.926Z"
+              }
+            }
+order: 1000

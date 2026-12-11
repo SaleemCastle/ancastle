@@ -1,0 +1,47 @@
+$kind: http-request
+description: Change the date of a planned or ready run
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/reschedule'
+method: POST
+headers:
+    - key: Idempotency-Key
+      value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+      disabled: false
+      description: '(Required) '
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+      disabled: false
+      description: '(Required) '
+    - key: runId
+      value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "scheduledDate": "1972-02-09",
+          "expectedVersion": 7709
+        }
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("reschedules the run with a new immutable version", function () {
+            pm.response.to.have.status(200);
+            const run = pm.response.json().data;
+            const command = JSON.parse(pm.request.body.raw);
+            pm.expect(run.scheduledDate).to.eql(command.scheduledDate);
+            pm.expect(run.version).to.be.above(1);
+          });
+examples: ./.resources/Reschedule a planned or ready run and its stops.resources/examples
+order: 3000

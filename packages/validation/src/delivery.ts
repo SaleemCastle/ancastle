@@ -6,6 +6,7 @@ import {
     DELIVERY_TRANSITION_ACTIONS,
     INVENTORY_UNITS,
     type AssignDeliveryRunInput,
+    type RescheduleDeliveryRunInput,
     type CreateDeliveryRunInput,
     type DeliveryEvent,
     type DeliveryLine,
@@ -115,6 +116,10 @@ export const assignDeliveryRunSchema = z
     .object({ driverId: id, vehicleId: id.nullable(), expectedVersion: version })
     .strict() satisfies z.ZodType<AssignDeliveryRunInput>;
 
+export const rescheduleDeliveryRunSchema = z
+    .object({ scheduledDate: jamaicaDate, expectedVersion: version })
+    .strict() satisfies z.ZodType<RescheduleDeliveryRunInput>;
+
 export const deliveryTransitionSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('READY'), expectedVersion: version }).strict(),
     z.object({ action: z.literal('DISPATCH'), expectedVersion: version }).strict(),
@@ -136,6 +141,15 @@ export const deliveryTransitionSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('FAIL'), expectedVersion: version, reason }).strict(),
     z.object({ action: z.literal('CANCEL'), expectedVersion: version, reason }).strict(),
 ]) satisfies z.ZodType<DeliveryTransitionInput>;
+
+export const deliveryCancelSchema = z
+    .object({ action: z.literal('CANCEL'), expectedVersion: version, reason })
+    .strict();
+export const deliveryExpectedVersionQuerySchema = z
+    .object({
+        expectedVersion: z.coerce.number().int().min(1).max(2_147_483_647),
+    })
+    .strict();
 
 export const deliveryRequestHeadersSchema = z
     .object({ 'idempotency-key': idempotencyKeySchema })
@@ -164,6 +178,8 @@ export const deliveryRunQuerySchema = paginationQuerySchema
             });
         }
     });
+
+export const deliveryEventQuerySchema = paginationQuerySchema.strict();
 
 export const deliveryLineSchema = z
     .object({
@@ -401,6 +417,11 @@ export const deliveryVehicleListResponseSchema = collection(deliveryVehicleSchem
 
 export type DeliveryQuantityLineInput = z.infer<typeof deliveryQuantityLineSchema>;
 export type DeliveryRunQuery = z.infer<typeof deliveryRunQuerySchema>;
+export type DeliveryEventQuery = z.infer<typeof deliveryEventQuerySchema>;
+export type RescheduleDeliveryRunInputType = z.infer<typeof rescheduleDeliveryRunSchema>;
+export type CreateDeliveryRunInputType = z.infer<typeof createDeliveryRunSchema>;
+export type AssignDeliveryRunInputType = z.infer<typeof assignDeliveryRunSchema>;
+export type DeliveryTransitionInputType = z.infer<typeof deliveryTransitionSchema>;
 export type DeliveryLineResponse = z.infer<typeof deliveryLineSchema>;
 export type CreateDeliveryDriverInputType = z.infer<typeof createDeliveryDriverSchema>;
 export type UpdateDeliveryDriverInputType = z.infer<typeof updateDeliveryDriverSchema>;

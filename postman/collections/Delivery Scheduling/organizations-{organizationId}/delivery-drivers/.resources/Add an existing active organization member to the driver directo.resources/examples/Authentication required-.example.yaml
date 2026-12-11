@@ -1,0 +1,37 @@
+$kind: http-example
+name: Authentication required.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "userId": "21a47c01-2adb-52eb-a234-4df33a0af005"
+            }
+response:
+    statusCode: 401
+    statusText: Unauthorized
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 3000

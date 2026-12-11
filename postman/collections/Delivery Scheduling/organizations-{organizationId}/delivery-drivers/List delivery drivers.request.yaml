@@ -1,0 +1,20 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers?page=1&pageSize=20&search=string&isActive=true&isAvailable=true'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    page: '1'
+    pageSize: '20'
+    search: string
+    isActive: 'true'
+    isAvailable: 'true'
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/List delivery drivers.resources/examples
+order: 1000

@@ -24,6 +24,7 @@ import { MortalityService } from '../poultry/mortality.service.js';
 import { FeedUsageService } from '../poultry/feed-usage.service.js';
 import { effectivePopulation } from '../poultry/poultry-history.js';
 import { SalesOrdersModule } from '../sales-orders/sales-orders.module.js';
+import { DeliveryDirectoryModule } from '../delivery-directory/delivery-directory.module.js';
 import { SalesOrdersService } from '../sales-orders/sales-orders.service.js';
 import { CustomersModule } from '../customers/customers.module.js';
 import { FulfilmentActivationService } from './fulfilment-activation.service.js';
@@ -71,6 +72,7 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
   let adminToken: string, staffToken: string, managerToken: string;
   const occurredAt = '2026-11-15T12:00:00.000Z';
   const api = () => request(app.getHttpServer());
+  const bearer = (token: string) => `Bearer ${token}`;
   const route = (farm = farmId) =>
     `/api/organizations/${context.organizationId}/farms/${farm}`;
   const customerHistoryRoute = (
@@ -372,6 +374,7 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       imports: [
         DatabaseModule,
         SalesOrdersModule,
+        DeliveryDirectoryModule,
         FulfilmentsModule,
         CustomersModule,
         InvoicesModule,
@@ -397,7 +400,7 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
     await app?.close();
     await database?.dispose();
     vi.unstubAllEnvs();
-  });
+  }, 30_000);
   beforeEach(async () => {
     vi.stubEnv('SALES_FULFILMENT_ENABLED', 'true');
     vi.stubEnv('M6_INVOICE_ISSUANCE_ENABLED', 'false');
@@ -574,6 +577,221 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       ).toBe(0);
     },
   );
+
+  it('schedules confirmed demand idempotently without depletion, enforces assignment lifecycle and releases cancelled reservations', async () => {
+    const confirmed = await order('PRODUCE', '10');
+    const line = confirmed.lines.find((item) => item.kind === 'PRODUCE')!;
+    const key = randomUUID();
+    const path = `${route()}/delivery-runs`;
+    const payload = {
+      farmId,
+      scheduledDate: '2026-12-20',
+      stops: [
+        {
+          orderId: confirmed.id,
+          method: 'DELIVERY',
+          scheduledTime: '09:30',
+          deliveryAddress: '1 Market Road',
+          deliveryInstructions: null,
+          lines: [{ orderLineId: line.id, quantity: '4.125', unit: 'KG' }],
+        },
+      ],
+    };
+    await api()
+      .post(path)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', randomUUID())
+      .send(payload)
+      .expect(403);
+    const created = await api()
+      .post(path)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', key)
+      .send(payload)
+      .expect(201);
+    await api()
+      .get(`${route()}/delivery-runs`)
+      .set('Authorization', bearer(staffToken))
+      .expect(200);
+    await api()
+      .get(`${route()}/delivery-runs/${created.body.data.id}`)
+      .expect(401);
+    await api()
+      .get(
+        `/api/organizations/${randomUUID()}/farms/${farmId}/delivery-runs/${created.body.data.id}`,
+      )
+      .set('Authorization', bearer(adminToken))
+      .expect(403);
+    expect(created.body.data).toMatchObject({
+      status: 'PLANNED',
+      version: 1,
+      scheduledDate: '2026-12-20',
+    });
+    expect(created.body.data.stops[0].lines[0]).toMatchObject({
+      plannedQuantity: '4.125',
+      deliveredQuantity: '0',
+    });
+    const replay = await api()
+      .post(path)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', key)
+      .send(payload)
+      .expect(201);
+    expect(replay.body.data.id).toBe(created.body.data.id);
+    await api()
+      .post(path)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ ...payload, farmId: secondFarm })
+      .expect(403);
+    await api()
+      .post(path)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        ...payload,
+        stops: [
+          {
+            ...payload.stops[0],
+            lines: [{ ...payload.stops[0].lines[0], quantity: '6' }],
+          },
+        ],
+      })
+      .expect(409);
+    expect(
+      await prisma.fulfilment.count({
+        where: {
+          organizationId: context.organizationId,
+          orderId: confirmed.id,
+        },
+      }),
+    ).toBe(0);
+    const [reservationBefore] = await prisma.$queryRaw<
+      Array<{ reserved: Prisma.Decimal }>
+    >`SELECT delivery_active_reservations(${context.organizationId}::uuid, ${line.id}::uuid) AS reserved`;
+    expect(reservationBefore!.reserved.toString()).toBe('4.125');
+
+    const driverId = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: driverId,
+        email: `${driverId}@example.test`,
+        passwordHash: 'unused',
+      },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        organizationId: context.organizationId,
+        userId: driverId,
+        role: 'STAFF',
+      },
+    });
+    await prisma.deliveryDriver.create({
+      data: { organizationId: context.organizationId, userId: driverId },
+    });
+    const runPath = `${route()}/delivery-runs/${created.body.data.id}`;
+    const assigned = await api()
+      .put(`${runPath}/assignment`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ driverId, vehicleId: null, expectedVersion: 1 })
+      .expect(200);
+    expect(assigned.body.data).toMatchObject({
+      assignedDriverId: driverId,
+      version: 2,
+    });
+    const otherOrder = await order('PRODUCE', '10');
+    const otherLine = otherOrder.lines.find((item) => item.kind === 'PRODUCE')!;
+    const concurrentKey = randomUUID();
+    const concurrentPayload = {
+      ...payload,
+      stops: [
+        {
+          ...payload.stops[0],
+          orderId: otherOrder.id,
+          lines: [{ orderLineId: otherLine.id, quantity: '1', unit: 'KG' }],
+        },
+      ],
+    };
+    const concurrentCreates = await Promise.all(
+      [0, 1].map(() =>
+        api()
+          .post(path)
+          .set('Authorization', bearer(adminToken))
+          .set('Idempotency-Key', concurrentKey)
+          .send(concurrentPayload),
+      ),
+    );
+    expect(concurrentCreates.map((response) => response.status)).toEqual([
+      201, 201,
+    ]);
+    expect(concurrentCreates[1]!.body.data.id).toBe(
+      concurrentCreates[0]!.body.data.id,
+    );
+    const otherRun = concurrentCreates[0]!;
+    await api()
+      .put(`${route()}/delivery-runs/${otherRun.body.data.id}/assignment`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ driverId, vehicleId: null, expectedVersion: 1 })
+      .expect(409);
+    const rescheduled = await api()
+      .post(`${runPath}/reschedule`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ scheduledDate: '2026-12-21', expectedVersion: 2 })
+      .expect(200);
+    expect(rescheduled.body.data).toMatchObject({
+      scheduledDate: '2026-12-21',
+      version: 3,
+    });
+    const cancelKey = randomUUID();
+    const cancelled = await api()
+      .post(`${runPath}/cancel`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', cancelKey)
+      .send({
+        action: 'CANCEL',
+        expectedVersion: 3,
+        reason: 'Customer changed plans',
+      })
+      .expect(200);
+    expect(cancelled.body.data).toMatchObject({
+      status: 'CANCELLED',
+      version: 4,
+    });
+    const eventHistory = await api()
+      .get(`${runPath}/events?page=1&pageSize=20`)
+      .set('Authorization', bearer(staffToken))
+      .expect(200);
+    expect(eventHistory.body.meta.totalItems).toBe(5);
+    expect(
+      eventHistory.body.data.map((event: { action: string }) => event.action),
+    ).toEqual(['CREATED', 'ASSIGNED', 'RESCHEDULE', 'CANCEL', 'CANCEL']);
+    expect(eventHistory.body.data[0]).not.toHaveProperty('commandHash');
+    await api()
+      .post(`${route(secondFarm)}/delivery-runs/${created.body.data.id}/cancel`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', cancelKey)
+      .send({
+        action: 'CANCEL',
+        expectedVersion: 3,
+        reason: 'Customer changed plans',
+      })
+      .expect(409);
+    const [reservationAfter] = await prisma.$queryRaw<
+      Array<{ reserved: Prisma.Decimal }>
+    >`SELECT delivery_active_reservations(${context.organizationId}::uuid, ${line.id}::uuid) AS reserved`;
+    expect(reservationAfter!.reserved.toString()).toBe('0');
+    expect(
+      await prisma.fulfilment.count({
+        where: {
+          organizationId: context.organizationId,
+          orderId: confirmed.id,
+        },
+      }),
+    ).toBe(0);
+  }, 20_000);
 
   it('fulfils one order at two farms and redacts all sources from commercial reads', async () => {
     const o = await order('MIXED');

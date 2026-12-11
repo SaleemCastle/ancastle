@@ -1,0 +1,59 @@
+$kind: http-example
+name: Updated vehicle directory entry.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-vehicles/:vehicleId'
+    method: PATCH
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: vehicleId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "registrationCode": "string",
+              "make": "string",
+              "model": "string",
+              "capacity": {
+                "quantity": "7867155886465.56",
+                "unit": "KG"
+              },
+              "isActive": true,
+              "isAvailable": true
+            }
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "id": "23309521-840c-319e-6860-a1273d27912a",
+                "registrationCode": "string",
+                "make": "string",
+                "model": "string",
+                "capacity": {
+                  "quantity": "039.491",
+                  "unit": "EACH"
+                },
+                "isAvailable": true,
+                "isActive": true,
+                "createdAt": "1989-05-05T20:02:35.205Z",
+                "updatedAt": "1970-03-10T19:04:58.858Z"
+              }
+            }
+order: 1000
