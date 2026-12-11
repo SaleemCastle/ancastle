@@ -47,3 +47,20 @@ travel time, routes, vehicle capacity, or location.
 
 The OpenAPI contract is in `postman/specs/delivery-directory.yaml`; its local
 Postman collection is in `postman/collections/Delivery Scheduling`.
+
+## M8-06 execution
+
+An assigned run moves from planned to ready, then dispatch moves it to
+in-transit. Readiness and dispatch are logistics events only: neither creates
+fulfilment nor changes inventory. Each stop outcome records exact delivered
+quantities and immutable history. At customer handover, delivered quantities
+are posted through the M5 fulfilment transaction in the same database
+transaction as the delivery event and fulfilment references. Repeated commands
+with the same idempotency key replay without a second posting.
+
+A partial outcome posts only the quantities actually received and releases the
+undelivered reservation. A failed attempt records its reason and releases the
+reservation without fulfilment or stock movement. Remaining confirmed demand
+can be scheduled in a new run for retry. Returns use the M6 return workflow;
+delivery execution does not reverse inventory, create invoices, or mutate
+payments.

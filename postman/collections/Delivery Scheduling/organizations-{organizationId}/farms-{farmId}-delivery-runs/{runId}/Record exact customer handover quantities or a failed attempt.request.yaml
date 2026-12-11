@@ -1,0 +1,57 @@
+$kind: http-request
+description: Successful quantities are atomically posted through M5 fulfilment. No invoice/payment is created and failures do not deplete stock. Returns use the M6 return workflow.
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/stops/:stopId/outcome'
+method: POST
+headers:
+    - key: Idempotency-Key
+      value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+      disabled: false
+      description: '(Required) '
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+      disabled: false
+      description: '(Required) '
+    - key: runId
+      value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+      disabled: false
+      description: '(Required) '
+    - key: stopId
+      value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "action": "COMPLETE",
+          "expectedVersion": 4,
+          "deliveredLines": [
+            {
+              "orderLineId": "492669da-1546-e1bb-6197-d58f05d62445",
+              "quantity": "4.125",
+              "unit": "KG"
+            }
+          ]
+        }
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("handover completes the stop with exact quantity", function () {
+            pm.response.to.have.status(200);
+            const run = pm.response.json().data;
+            pm.expect(run.status).to.eql("COMPLETED");
+            pm.expect(run.stops[0].lines[0].deliveredQuantity).to.eql("4.125");
+          });
+examples: ./.resources/Record exact customer handover quantities or a failed attempt.resources/examples
+order: 5000

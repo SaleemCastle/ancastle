@@ -19,6 +19,8 @@ import {
   deliveryCancelSchema,
   deliveryEventQuerySchema,
   deliveryExpectedVersionQuerySchema,
+  deliveryOutcomeSchema,
+  deliveryRunStateSchema,
   deliveryRunQuerySchema,
   rescheduleDeliveryRunSchema,
   resourceIdSchema,
@@ -26,6 +28,8 @@ import {
   type CreateDeliveryRunInputType,
   type DeliveryRunQuery,
   type DeliveryEventQuery,
+  type DeliveryOutcomeInputType,
+  type DeliveryRunStateInputType,
   type RescheduleDeliveryRunInputType,
   type DeliveryTransitionInputType,
 } from '@ancastle/validation';
@@ -105,6 +109,62 @@ export class DeliveryRunsController {
     query: DeliveryEventQuery,
   ) {
     return this.runs.listEvents(context, farm.farmId, id, query);
+  }
+
+  @Post(':runId/ready')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_DIRECTORY_MANAGE)
+  async ready(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(deliveryRunStateSchema))
+    input: DeliveryRunStateInputType,
+  ) {
+    return {
+      data: await this.runs.ready(context, farm.farmId, id, key, input),
+    };
+  }
+
+  @Post(':runId/dispatch')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_EXECUTE)
+  async dispatch(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(deliveryRunStateSchema))
+    input: DeliveryRunStateInputType,
+  ) {
+    return {
+      data: await this.runs.dispatch(context, farm.farmId, id, key, input),
+    };
+  }
+
+  @Post(':runId/stops/:stopId/outcome')
+  @HttpCode(200)
+  @RequirePermissions(Permission.DELIVERY_EXECUTE)
+  async outcome(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) runId: string,
+    @Param('stopId', new ZodValidationPipe(resourceIdSchema)) stopId: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodValidationPipe(deliveryOutcomeSchema))
+    input: DeliveryOutcomeInputType,
+  ) {
+    return {
+      data: await this.runs.outcome(
+        context,
+        farm.farmId,
+        runId,
+        stopId,
+        key,
+        input,
+      ),
+    };
   }
 
   @Put(':runId/assignment')

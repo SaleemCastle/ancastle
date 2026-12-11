@@ -42,6 +42,42 @@ describe('AuthorizationService', () => {
     ).toBe(true);
   });
 
+  it('limits broad delivery execution to managers and lets staff execute assigned runs', () => {
+    for (const role of [
+      MembershipRole.OWNER,
+      MembershipRole.ADMIN,
+      MembershipRole.MANAGER,
+    ]) {
+      expect(service.hasPermission(role, Permission.DELIVERY_EXECUTE)).toBe(
+        true,
+      );
+      expect(service.hasPermission(role, Permission.DELIVERY_EXECUTE_ANY)).toBe(
+        true,
+      );
+    }
+    expect(
+      service.hasPermission(
+        MembershipRole.STAFF,
+        Permission.DELIVERY_DIRECTORY_READ,
+      ),
+    ).toBe(true);
+    expect(
+      service.hasPermission(MembershipRole.STAFF, Permission.DELIVERY_EXECUTE),
+    ).toBe(true);
+    expect(
+      service.hasPermission(
+        MembershipRole.STAFF,
+        Permission.DELIVERY_EXECUTE_ANY,
+      ),
+    ).toBe(false);
+    expect(
+      service.hasPermission(
+        MembershipRole.STAFF,
+        Permission.DELIVERY_DIRECTORY_MANAGE,
+      ),
+    ).toBe(false);
+  });
+
   it('does not allow managers to manage memberships', () => {
     expect(
       service.hasPermission(

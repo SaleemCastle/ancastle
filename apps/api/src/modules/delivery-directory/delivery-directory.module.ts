@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthorizationModule } from '../authorization/authorization.module.js';
+import { FulfilmentsModule } from '../fulfilments/fulfilments.module.js';
 import {
   DeliveryDriversController,
   DeliveryVehiclesController,
@@ -10,7 +11,7 @@ import { DeliveryRunsController } from './delivery-runs.controller.js';
 import { DeliveryRunsService } from './delivery-runs.service.js';
 
 @Module({
-  imports: [AuthModule, AuthorizationModule],
+  imports: [AuthModule, AuthorizationModule, FulfilmentsModule],
   controllers: [
     DeliveryDriversController,
     DeliveryVehiclesController,

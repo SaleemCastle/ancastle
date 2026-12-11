@@ -1,0 +1,99 @@
+$kind: http-example
+name: Updated run with immutable outcome history.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/stops/:stopId/outcome'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Idempotency-Key
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: stopId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "action": "string",
+              "expectedVersion": 5722,
+              "deliveredLines": [
+                {
+                  "orderLineId": "492669da-1546-e1bb-6197-d58f05d62445",
+                  "quantity": "85730904698385",
+                  "unit": "G",
+                  "flockId": "2e7dbb8e-0108-a52f-6f47-71597be0aa7e"
+                }
+              ]
+            }
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "id": "777c17aa-4077-8f0b-6660-3c84f1783900",
+                "farmId": "da39ebf2-4e44-1be5-abe5-6253b915cf60",
+                "scheduledDate": "1991-06-30",
+                "status": "PLANNED",
+                "assignedDriverId": "3734ce29-d42d-56b2-5a91-ad3ccd7ad19e",
+                "assignedVehicleId": "c91388db-1e6b-3487-8061-feb50aa065d1",
+                "version": 5678,
+                "stops": [
+                  {
+                    "deliveryAddress": "string",
+                    "deliveryInstructions": "string",
+                    "id": "b177f169-e1f6-8647-ac30-b2a4db7d49bd",
+                    "lines": [
+                      {
+                        "value": "<Error: Too many levels of nesting to fake this schema>"
+                      }
+                    ],
+                    "method": "DELIVERY",
+                    "orderId": "f7bded31-070e-cb8f-f9fb-80389ff14557",
+                    "scheduledTime": "02:00",
+                    "status": "PLANNED"
+                  },
+                  {
+                    "deliveryAddress": "string",
+                    "deliveryInstructions": "string",
+                    "id": "d1b3dbbc-d631-df21-daf7-d6deeccfac95",
+                    "lines": [
+                      {
+                        "value": "<Error: Too many levels of nesting to fake this schema>"
+                      }
+                    ],
+                    "method": "PICKUP",
+                    "orderId": "5d86dc66-154a-41fb-cbda-f17fc307af1c",
+                    "scheduledTime": "20:49",
+                    "status": "PLANNED"
+                  }
+                ],
+                "createdAt": "1983-06-06T21:18:44.185Z",
+                "updatedAt": "1993-04-09T13:55:59.929Z"
+              }
+            }
+order: 1000

@@ -111,6 +111,21 @@ export class FulfilmentsService {
     key: string,
     raw: PostFulfilmentInput,
   ) {
+    return this.prisma.$transaction(
+      (tx) => this.postInTransaction(tx, context, farmId, orderId, key, raw),
+      { isolationLevel: 'ReadCommitted' },
+    );
+  }
+
+  /** Internal orchestration hook so delivery and M5 ledger writes share one transaction. */
+  async postInTransaction(
+    tx: Prisma.TransactionClient,
+    context: OrganizationContext,
+    farmId: string,
+    orderId: string,
+    key: string,
+    raw: PostFulfilmentInput,
+  ) {
     this.activation.assertEnabled();
     const input = new ZodValidationPipe(postFulfilmentSchema).transform(raw);
     key = canonicalId(
@@ -136,258 +151,247 @@ export class FulfilmentsService {
         400,
       );
     const hash = fulfilmentFingerprint('POST', orderId, input);
-    return this.prisma.$transaction(
-      async (tx) => {
-        await this.authorize(tx, context, farmId, Permission.FULFILMENT_POST);
-        // Scoped discovery only. No availability or mutable eligibility decision until
-        // the complete canonical plan is held. Replays precede all such decisions.
-        const peek = await this.order(tx, context, orderId);
-        const flockIds = input.allocations.flatMap((a) =>
-          a.kind === 'POULTRY' ? [a.flockId] : [],
-        );
-        const itemIds = input.allocations.flatMap((a) =>
-          a.kind === 'PRODUCE' ? [a.inventoryItemId] : [],
-        );
-        const productIds =
-          peek?.lines
-            .filter((line) =>
-              input.allocations.some((a) => a.orderLineId === line.id),
-            )
-            .map((line) => line.productId) ?? [];
-        const sources = await tx.poultryProductSource.findMany({
-          where: {
-            organizationId: context.organizationId,
-            farmId,
-            productId: { in: productIds },
-            flockId: { in: flockIds },
-          },
-          select: { id: true },
-        });
-        await lockMutation(tx, context, {
-          command: { farmId, operation: 'POST', key },
-          orderId,
-          definitions: {
-            farms: [{ id: farmId }],
-            customers: peek ? [{ id: peek.customerId }] : [],
-            sales_products: productIds.map((id) => ({ id })),
-            poultry_product_sources: sources.map(({ id }) => ({ id })),
-            inventory_items: itemIds.map((id) => ({ id })),
-          },
-          flocks: flockIds.map((flockId) => ({ farmId, flockId })),
-          stock: itemIds.map((inventoryItemId) => ({
-            farmId,
-            inventoryItemId,
-          })),
-        });
-        this.activation.assertEnabled();
-        await this.authorize(tx, context, farmId, Permission.FULFILMENT_POST);
-        const replay = await this.replay(
-          tx,
-          context,
+    {
+      await this.authorize(tx, context, farmId, Permission.FULFILMENT_POST);
+      // Scoped discovery only. No availability or mutable eligibility decision until
+      // the complete canonical plan is held. Replays precede all such decisions.
+      const peek = await this.order(tx, context, orderId);
+      const flockIds = input.allocations.flatMap((a) =>
+        a.kind === 'POULTRY' ? [a.flockId] : [],
+      );
+      const itemIds = input.allocations.flatMap((a) =>
+        a.kind === 'PRODUCE' ? [a.inventoryItemId] : [],
+      );
+      const productIds =
+        peek?.lines
+          .filter((line) =>
+            input.allocations.some((a) => a.orderLineId === line.id),
+          )
+          .map((line) => line.productId) ?? [];
+      const sources = await tx.poultryProductSource.findMany({
+        where: {
+          organizationId: context.organizationId,
           farmId,
-          'POST',
-          key,
-          hash,
-        );
-        if (replay) return replay;
-        const order = await this.order(tx, context, orderId);
-        this.checkOrder(order, input.expectedOrderVersion, false);
-        if (!peek || order.customerId !== peek.customerId) throw unavailable();
-        const customer = await tx.customer.findFirst({
-          where: {
-            id: order.customerId,
-            organizationId: context.organizationId,
-            isActive: true,
-          },
-        });
-        if (!customer)
-          throw fault('CUSTOMER_INACTIVE', 'Customer is unavailable');
+          productId: { in: productIds },
+          flockId: { in: flockIds },
+        },
+        select: { id: true },
+      });
+      await lockMutation(tx, context, {
+        command: { farmId, operation: 'POST', key },
+        orderId,
+        definitions: {
+          farms: [{ id: farmId }],
+          customers: peek ? [{ id: peek.customerId }] : [],
+          sales_products: productIds.map((id) => ({ id })),
+          poultry_product_sources: sources.map(({ id }) => ({ id })),
+          inventory_items: itemIds.map((id) => ({ id })),
+        },
+        flocks: flockIds.map((flockId) => ({ farmId, flockId })),
+        stock: itemIds.map((inventoryItemId) => ({
+          farmId,
+          inventoryItemId,
+        })),
+      });
+      this.activation.assertEnabled();
+      await this.authorize(tx, context, farmId, Permission.FULFILMENT_POST);
+      const replay = await this.replay(tx, context, farmId, 'POST', key, hash);
+      if (replay) return replay;
+      const order = await this.order(tx, context, orderId);
+      this.checkOrder(order, input.expectedOrderVersion, false);
+      if (!peek || order.customerId !== peek.customerId) throw unavailable();
+      const customer = await tx.customer.findFirst({
+        where: {
+          id: order.customerId,
+          organizationId: context.organizationId,
+          isActive: true,
+        },
+      });
+      if (!customer)
+        throw fault('CUSTOMER_INACTIVE', 'Customer is unavailable');
 
-        const products = await tx.salesProduct.findMany({
-          where: {
-            organizationId: context.organizationId,
-            id: { in: productIds },
-          },
-        });
-        const eligible = await tx.poultryProductSource.findMany({
-          where: {
-            organizationId: context.organizationId,
-            farmId,
-            id: { in: sources.map((s) => s.id) },
-            isActive: true,
-          },
-        });
-        const flocks = await tx.flock.findMany({
-          where: {
-            organizationId: context.organizationId,
-            farmId,
-            id: { in: flockIds },
-            isActive: true,
-          },
-        });
-        const items = await tx.inventoryItem.findMany({
-          where: {
-            organizationId: context.organizationId,
-            id: { in: itemIds },
-            category: 'PRODUCE',
-            isActive: true,
-          },
-        });
-        const perLine = new Map<string, Prisma.Decimal>();
-        const perFlock = new Map<string, Prisma.Decimal>();
-        for (const a of input.allocations) {
-          const line = order.lines.find(
-            (l) => l.id === a.orderLineId && !l.isRemoved,
+      const products = await tx.salesProduct.findMany({
+        where: {
+          organizationId: context.organizationId,
+          id: { in: productIds },
+        },
+      });
+      const eligible = await tx.poultryProductSource.findMany({
+        where: {
+          organizationId: context.organizationId,
+          farmId,
+          id: { in: sources.map((s) => s.id) },
+          isActive: true,
+        },
+      });
+      const flocks = await tx.flock.findMany({
+        where: {
+          organizationId: context.organizationId,
+          farmId,
+          id: { in: flockIds },
+          isActive: true,
+        },
+      });
+      const items = await tx.inventoryItem.findMany({
+        where: {
+          organizationId: context.organizationId,
+          id: { in: itemIds },
+          category: 'PRODUCE',
+          isActive: true,
+        },
+      });
+      const perLine = new Map<string, Prisma.Decimal>();
+      const perFlock = new Map<string, Prisma.Decimal>();
+      for (const a of input.allocations) {
+        const line = order.lines.find(
+          (l) => l.id === a.orderLineId && !l.isRemoved,
+        );
+        const product = products.find(
+          (p) => p.id === line?.productId && p.isActive,
+        );
+        if (
+          !line ||
+          !product ||
+          line.kind !== a.kind ||
+          product.kind !== line.kind ||
+          product.unit !== line.unit ||
+          product.inventoryItemId !== line.inventoryItemId
+        )
+          throw unavailable();
+        const quantity = new Decimal(a.quantity);
+        if (line.unit === 'EACH' && !quantity.isInteger())
+          throw fault(
+            'FULFILMENT_QUANTITY_INVALID',
+            'Whole units are required',
+            400,
           );
-          const product = products.find(
-            (p) => p.id === line?.productId && p.isActive,
-          );
+        if (a.kind === 'POULTRY') {
           if (
-            !line ||
-            !product ||
-            line.kind !== a.kind ||
-            product.kind !== line.kind ||
-            product.unit !== line.unit ||
-            product.inventoryItemId !== line.inventoryItemId
+            !flocks.some((f) => f.id === a.flockId) ||
+            !eligible.some(
+              (s) => s.productId === line.productId && s.flockId === a.flockId,
+            )
           )
             throw unavailable();
-          const quantity = new Decimal(a.quantity);
-          if (line.unit === 'EACH' && !quantity.isInteger())
-            throw fault(
-              'FULFILMENT_QUANTITY_INVALID',
-              'Whole units are required',
-              400,
-            );
-          if (a.kind === 'POULTRY') {
-            if (
-              !flocks.some((f) => f.id === a.flockId) ||
-              !eligible.some(
-                (s) =>
-                  s.productId === line.productId && s.flockId === a.flockId,
-              )
-            )
-              throw unavailable();
-            perFlock.set(
-              a.flockId,
-              (perFlock.get(a.flockId) ?? new Decimal(0)).plus(quantity),
-            );
-          } else {
-            const item = items.find((i) => i.id === a.inventoryItemId);
-            if (
-              !item ||
-              item.id !== line.inventoryItemId ||
-              item.unit !== line.unit
-            )
-              throw unavailable();
-          }
-          perLine.set(
-            line.id,
-            (perLine.get(line.id) ?? new Decimal(0)).plus(quantity),
+          perFlock.set(
+            a.flockId,
+            (perFlock.get(a.flockId) ?? new Decimal(0)).plus(quantity),
           );
-        }
-        for (const [id, requested] of perLine) {
-          const line = order.lines.find((l) => l.id === id)!;
-          const fulfilled = line.allocations.reduce(
-            (total, a) =>
-              a.reversesLineId === null
-                ? total.plus(a.quantity)
-                : total.minus(a.quantity),
-            new Decimal(0),
-          );
+        } else {
+          const item = items.find((i) => i.id === a.inventoryItemId);
           if (
-            fulfilled.isNegative() ||
-            requested.plus(fulfilled).gt(line.orderedQuantity)
+            !item ||
+            item.id !== line.inventoryItemId ||
+            item.unit !== line.unit
           )
-            throw fault(
-              'ORDER_OVER_FULFILMENT',
-              'Requested quantity exceeds remaining order demand',
-            );
+            throw unavailable();
         }
-        for (const [flockId, requested] of perFlock) {
-          const population = await effectivePopulation(tx, {
-            organizationId: context.organizationId,
-            farmId,
-            flockId,
-          });
-          const flock = flocks.find((f) => f.id === flockId)!;
-          const available = new Decimal(flock.startingBirdCount)
-            .minus(population.mortality)
-            .minus(population.fulfilledBirds);
-          if (requested.gt(available))
-            throw fault(
-              'INSUFFICIENT_FLOCK_POPULATION',
-              'Insufficient live birds for this posting',
-            );
-        }
-        const id = randomUUID();
-        const occurredAt = new Date(input.occurredAt);
-        await tx.fulfilment.create({
+        perLine.set(
+          line.id,
+          (perLine.get(line.id) ?? new Decimal(0)).plus(quantity),
+        );
+      }
+      for (const [id, requested] of perLine) {
+        const line = order.lines.find((l) => l.id === id)!;
+        const fulfilled = line.allocations.reduce(
+          (total, a) =>
+            a.reversesLineId === null
+              ? total.plus(a.quantity)
+              : total.minus(a.quantity),
+          new Decimal(0),
+        );
+        if (
+          fulfilled.isNegative() ||
+          requested.plus(fulfilled).gt(line.orderedQuantity)
+        )
+          throw fault(
+            'ORDER_OVER_FULFILMENT',
+            'Requested quantity exceeds remaining order demand',
+          );
+      }
+      for (const [flockId, requested] of perFlock) {
+        const population = await effectivePopulation(tx, {
+          organizationId: context.organizationId,
+          farmId,
+          flockId,
+        });
+        const flock = flocks.find((f) => f.id === flockId)!;
+        const available = new Decimal(flock.startingBirdCount)
+          .minus(population.mortality)
+          .minus(population.fulfilledBirds);
+        if (requested.gt(available))
+          throw fault(
+            'INSUFFICIENT_FLOCK_POPULATION',
+            'Insufficient live birds for this posting',
+          );
+      }
+      const id = randomUUID();
+      const occurredAt = new Date(input.occurredAt);
+      await tx.fulfilment.create({
+        data: {
+          id,
+          code: `FUL-${id}`,
+          organizationId: context.organizationId,
+          farmId,
+          orderId,
+          kind: 'POSTING',
+          actorUserId: context.userId,
+          occurredAt,
+          note: input.note,
+          reference: input.reference,
+        },
+      });
+      for (const a of input.allocations) {
+        const line = order.lines.find((l) => l.id === a.orderLineId)!;
+        const quantity = new Decimal(a.quantity);
+        const movement =
+          a.kind === 'PRODUCE'
+            ? await this.stock.postMovementInTransaction(tx, context, {
+                farmId,
+                inventoryItemId: a.inventoryItemId,
+                expectedInventoryUnit: line.unit,
+                quantity: quantity.negated(),
+                reason: 'ISSUE',
+                occurredAt,
+                note: input.note,
+                reference: input.reference,
+              })
+            : null;
+        const allocation = await tx.fulfilmentLine.create({
           data: {
-            id,
-            code: `FUL-${id}`,
             organizationId: context.organizationId,
             farmId,
             orderId,
-            kind: 'POSTING',
-            actorUserId: context.userId,
+            fulfilmentId: id,
+            orderLineId: line.id,
+            kind: a.kind,
+            unit: line.unit,
+            quantity,
             occurredAt,
-            note: input.note,
-            reference: input.reference,
+            sourceCode:
+              a.kind === 'POULTRY'
+                ? flocks.find((f) => f.id === a.flockId)!.code
+                : items.find((i) => i.id === a.inventoryItemId)!.code,
+            flockId: a.kind === 'POULTRY' ? a.flockId : null,
+            inventoryItemId: a.kind === 'PRODUCE' ? a.inventoryItemId : null,
+            inventoryMovementId: movement?.id,
           },
         });
-        for (const a of input.allocations) {
-          const line = order.lines.find((l) => l.id === a.orderLineId)!;
-          const quantity = new Decimal(a.quantity);
-          const movement =
-            a.kind === 'PRODUCE'
-              ? await this.stock.postMovementInTransaction(tx, context, {
-                  farmId,
-                  inventoryItemId: a.inventoryItemId,
-                  expectedInventoryUnit: line.unit,
-                  quantity: quantity.negated(),
-                  reason: 'ISSUE',
-                  occurredAt,
-                  note: input.note,
-                  reference: input.reference,
-                })
-              : null;
-          const allocation = await tx.fulfilmentLine.create({
+        if (a.kind === 'POULTRY')
+          await tx.flockSaleDepletion.create({
             data: {
               organizationId: context.organizationId,
               farmId,
-              orderId,
-              fulfilmentId: id,
-              orderLineId: line.id,
-              kind: a.kind,
-              unit: line.unit,
-              quantity,
+              flockId: a.flockId,
+              fulfilmentLineId: allocation.id,
+              birdCount: quantity.toNumber(),
+              actorUserId: context.userId,
               occurredAt,
-              sourceCode:
-                a.kind === 'POULTRY'
-                  ? flocks.find((f) => f.id === a.flockId)!.code
-                  : items.find((i) => i.id === a.inventoryItemId)!.code,
-              flockId: a.kind === 'POULTRY' ? a.flockId : null,
-              inventoryItemId: a.kind === 'PRODUCE' ? a.inventoryItemId : null,
-              inventoryMovementId: movement?.id,
             },
           });
-          if (a.kind === 'POULTRY')
-            await tx.flockSaleDepletion.create({
-              data: {
-                organizationId: context.organizationId,
-                farmId,
-                flockId: a.flockId,
-                fulfilmentLineId: allocation.id,
-                birdCount: quantity.toNumber(),
-                actorUserId: context.userId,
-                occurredAt,
-              },
-            });
-        }
-        return this.seal(tx, context, farmId, orderId, id, 'POST', key, hash);
-      },
-      { isolationLevel: 'ReadCommitted' },
-    );
+      }
+      return this.seal(tx, context, farmId, orderId, id, 'POST', key, hash);
+    }
   }
 
   async reverse(
