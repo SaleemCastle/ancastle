@@ -13,11 +13,18 @@ import {
     type DeliveryStop,
     type DeliveryStopInput,
     type DeliveryTransitionInput,
+    type CreateDeliveryDriverInput,
+    type UpdateDeliveryDriverInput,
+    type DeliveryDriverQuery,
+    type CreateDeliveryVehicleInput,
+    type UpdateDeliveryVehicleInput,
+    type DeliveryVehicleQuery,
 } from '@ancastle/types';
 import { z } from 'zod';
 import { idempotencyKeySchema, poultrySalesQuantitySchema, salesQuantitySchema } from './sales.js';
 import { resourceIdSchema } from './organization-farm.js';
 import { paginationMetaSchema, paginationQuerySchema } from './pagination.js';
+import { activeStatusQuerySchema } from './pagination.js';
 
 const id = resourceIdSchema;
 const version = z.number().int().min(1).max(2_147_483_647);
@@ -300,6 +307,104 @@ export const deliveryRunResponseSchema = resource(deliveryRunSchema);
 export const deliveryRunListResponseSchema = collection(deliveryRunSchema);
 export const deliveryEventListResponseSchema = collection(deliveryEventSchema);
 
+const directoryQuery = paginationQuerySchema.extend({
+    search: z.string().trim().min(1).max(80).optional(),
+    isActive: activeStatusQuerySchema.optional(),
+    isAvailable: activeStatusQuerySchema.optional(),
+});
+
+export const deliveryDriverQuerySchema =
+    directoryQuery.strict() satisfies z.ZodType<DeliveryDriverQuery>;
+export const createDeliveryDriverSchema = z
+    .object({ userId: id })
+    .strict() satisfies z.ZodType<CreateDeliveryDriverInput>;
+export const updateDeliveryDriverSchema = z
+    .object({ isActive: z.boolean().optional(), isAvailable: z.boolean().optional() })
+    .strict()
+    .refine(
+        (input) => Object.keys(input).length > 0,
+        'Provide at least one field',
+    ) satisfies z.ZodType<UpdateDeliveryDriverInput>;
+export const deliveryDriverSchema = z
+    .object({
+        userId: id,
+        displayName: z.string().nullable(),
+        isAvailable: z.boolean(),
+        isActive: z.boolean(),
+        membershipActive: z.boolean(),
+        createdAt: z.iso.datetime({ offset: true }),
+        updatedAt: z.iso.datetime({ offset: true }),
+    })
+    .strict();
+export const deliveryDriverResponseSchema = resource(deliveryDriverSchema);
+export const deliveryDriverListResponseSchema = collection(deliveryDriverSchema);
+
+const registrationCode = z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9 -]*$/, 'Use letters, digits, spaces, or hyphens')
+    .transform((value) => value.toUpperCase());
+const vehicleCapacity = z
+    .object({ quantity: salesQuantitySchema, unit: z.enum(INVENTORY_UNITS) })
+    .strict()
+    .nullable();
+const vehicleFields = {
+    registrationCode,
+    make: z.string().trim().max(80).nullable(),
+    model: z.string().trim().max(80).nullable(),
+    capacity: vehicleCapacity,
+};
+export const createDeliveryVehicleSchema = z
+    .object({
+        registrationCode,
+        make: vehicleFields.make.optional(),
+        model: vehicleFields.model.optional(),
+        capacity: vehicleCapacity.optional(),
+    })
+    .strict() satisfies z.ZodType<CreateDeliveryVehicleInput>;
+export const updateDeliveryVehicleSchema = z
+    .object({
+        registrationCode: registrationCode.optional(),
+        make: vehicleFields.make.optional(),
+        model: vehicleFields.model.optional(),
+        capacity: vehicleCapacity.optional(),
+        isActive: z.boolean().optional(),
+        isAvailable: z.boolean().optional(),
+    })
+    .strict()
+    .refine(
+        (input) => Object.keys(input).length > 0,
+        'Provide at least one field',
+    ) satisfies z.ZodType<UpdateDeliveryVehicleInput>;
+export const deliveryVehicleQuerySchema =
+    directoryQuery.strict() satisfies z.ZodType<DeliveryVehicleQuery>;
+export const deliveryVehicleSchema = z
+    .object({
+        id,
+        registrationCode,
+        make: z.string().nullable(),
+        model: z.string().nullable(),
+        capacity: z
+            .object({ quantity: salesQuantitySchema, unit: z.enum(INVENTORY_UNITS) })
+            .strict()
+            .nullable(),
+        isAvailable: z.boolean(),
+        isActive: z.boolean(),
+        createdAt: z.iso.datetime({ offset: true }),
+        updatedAt: z.iso.datetime({ offset: true }),
+    })
+    .strict();
+export const deliveryVehicleResponseSchema = resource(deliveryVehicleSchema);
+export const deliveryVehicleListResponseSchema = collection(deliveryVehicleSchema);
+
 export type DeliveryQuantityLineInput = z.infer<typeof deliveryQuantityLineSchema>;
 export type DeliveryRunQuery = z.infer<typeof deliveryRunQuerySchema>;
 export type DeliveryLineResponse = z.infer<typeof deliveryLineSchema>;
+export type CreateDeliveryDriverInputType = z.infer<typeof createDeliveryDriverSchema>;
+export type UpdateDeliveryDriverInputType = z.infer<typeof updateDeliveryDriverSchema>;
+export type DeliveryDriverQueryType = z.infer<typeof deliveryDriverQuerySchema>;
+export type CreateDeliveryVehicleInputType = z.infer<typeof createDeliveryVehicleSchema>;
+export type UpdateDeliveryVehicleInputType = z.infer<typeof updateDeliveryVehicleSchema>;
+export type DeliveryVehicleQueryType = z.infer<typeof deliveryVehicleQuerySchema>;

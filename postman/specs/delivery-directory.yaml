@@ -1,0 +1,339 @@
+openapi: 3.1.0
+info:
+    title: Ancastle Delivery Directory API
+    version: 1.0.0
+    description: Organization-scoped directory for existing member drivers and farm delivery vehicles.
+servers:
+    - url: http://localhost:4000/api
+security:
+    - bearerAuth: []
+paths:
+    /organizations/{organizationId}/delivery-drivers:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: listDeliveryDrivers
+            summary: List delivery drivers
+            parameters:
+                - $ref: '#/components/parameters/Page'
+                - $ref: '#/components/parameters/PageSize'
+                - name: search
+                  in: query
+                  schema: { type: string, minLength: 1, maxLength: 80 }
+                - name: isActive
+                  in: query
+                  schema: { type: boolean }
+                - name: isAvailable
+                  in: query
+                  schema: { type: boolean }
+            responses:
+                '200':
+                    description: Paginated drivers in the verified organization.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/DriverListResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+        post:
+            operationId: addDeliveryDriver
+            summary: Add an existing active organization member to the driver directory
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/CreateDriver' }
+            responses:
+                '201':
+                    description: Driver directory entry.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/DriverResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/delivery-drivers/{userId}:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - name: userId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        get:
+            operationId: getDeliveryDriver
+            summary: Get a delivery driver
+            responses:
+                '200':
+                    description: Driver directory entry.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/DriverResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+        patch:
+            operationId: updateDeliveryDriver
+            summary: Set driver availability or archive state
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/UpdateDriver' }
+            responses:
+                '200':
+                    description: Updated driver directory entry.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/DriverResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+    /organizations/{organizationId}/delivery-vehicles:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: listDeliveryVehicles
+            summary: List delivery vehicles
+            parameters:
+                - $ref: '#/components/parameters/Page'
+                - $ref: '#/components/parameters/PageSize'
+                - name: search
+                  in: query
+                  schema: { type: string, minLength: 1, maxLength: 80 }
+                - name: isActive
+                  in: query
+                  schema: { type: boolean }
+                - name: isAvailable
+                  in: query
+                  schema: { type: boolean }
+            responses:
+                '200':
+                    description: Paginated vehicles in the verified organization.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VehicleListResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+        post:
+            operationId: createDeliveryVehicle
+            summary: Register an organization vehicle
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/CreateVehicle' }
+            responses:
+                '201':
+                    description: Vehicle directory entry.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VehicleResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/delivery-vehicles/{vehicleId}:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - name: vehicleId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        get:
+            operationId: getDeliveryVehicle
+            summary: Get a delivery vehicle
+            responses:
+                '200':
+                    description: Vehicle directory entry.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VehicleResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+        patch:
+            operationId: updateDeliveryVehicle
+            summary: Update vehicle details, capacity, availability, or archive state
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/UpdateVehicle' }
+            responses:
+                '200':
+                    description: Updated vehicle directory entry.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VehicleResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+    parameters:
+        OrganizationId:
+            name: organizationId
+            in: path
+            required: true
+            schema: { type: string, format: uuid }
+        Page:
+            name: page
+            in: query
+            schema: { type: integer, minimum: 1, default: 1 }
+        PageSize:
+            name: pageSize
+            in: query
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    schemas:
+        CreateDriver:
+            type: object
+            additionalProperties: false
+            required: [userId]
+            properties:
+                userId: { type: string, format: uuid }
+        UpdateDriver:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+                isActive: { type: boolean }
+                isAvailable: { type: boolean }
+        Capacity:
+            type: object
+            additionalProperties: false
+            required: [quantity, unit]
+            properties:
+                quantity: { type: string, pattern: '^[0-9]{1,15}(\.[0-9]{1,3})?$' }
+                unit: { type: string, enum: [EACH, KG, G, L, ML] }
+        CreateVehicle:
+            type: object
+            additionalProperties: false
+            required: [registrationCode]
+            properties:
+                registrationCode: { type: string, minLength: 1, maxLength: 32 }
+                make: { type: [string, 'null'], maxLength: 80 }
+                model: { type: [string, 'null'], maxLength: 80 }
+                capacity: { oneOf: [{ $ref: '#/components/schemas/Capacity' }, { type: 'null' }] }
+        UpdateVehicle:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+                registrationCode: { type: string, minLength: 1, maxLength: 32 }
+                make: { type: [string, 'null'], maxLength: 80 }
+                model: { type: [string, 'null'], maxLength: 80 }
+                capacity: { oneOf: [{ $ref: '#/components/schemas/Capacity' }, { type: 'null' }] }
+                isActive: { type: boolean }
+                isAvailable: { type: boolean }
+        Driver:
+            type: object
+            additionalProperties: false
+            required:
+                [userId, displayName, isAvailable, isActive, membershipActive, createdAt, updatedAt]
+            properties:
+                userId: { type: string, format: uuid }
+                displayName: { type: [string, 'null'] }
+                isAvailable: { type: boolean }
+                isActive: { type: boolean }
+                membershipActive: { type: boolean }
+                createdAt: { type: string, format: date-time }
+                updatedAt: { type: string, format: date-time }
+        Vehicle:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    registrationCode,
+                    make,
+                    model,
+                    capacity,
+                    isAvailable,
+                    isActive,
+                    createdAt,
+                    updatedAt,
+                ]
+            properties:
+                id: { type: string, format: uuid }
+                registrationCode: { type: string }
+                make: { type: [string, 'null'] }
+                model: { type: [string, 'null'] }
+                capacity: { oneOf: [{ $ref: '#/components/schemas/Capacity' }, { type: 'null' }] }
+                isAvailable: { type: boolean }
+                isActive: { type: boolean }
+                createdAt: { type: string, format: date-time }
+                updatedAt: { type: string, format: date-time }
+        DriverResponse:
+            type: object
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/Driver' }
+        VehicleResponse:
+            type: object
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/Vehicle' }
+        DriverListResponse:
+            type: object
+            required: [data, meta]
+            properties:
+                data: { type: array, items: { $ref: '#/components/schemas/Driver' } }
+                meta: { $ref: '#/components/schemas/PageMeta' }
+        VehicleListResponse:
+            type: object
+            required: [data, meta]
+            properties:
+                data: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
+                meta: { $ref: '#/components/schemas/PageMeta' }
+        PageMeta:
+            type: object
+            required: [page, pageSize, totalItems, totalPages]
+            properties:
+                page: { type: integer }
+                pageSize: { type: integer }
+                totalItems: { type: integer }
+                totalPages: { type: integer }
+        Error:
+            type: object
+            required: [error]
+            properties:
+                error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                        code: { type: string }
+                        message: { type: string }
+    responses:
+        ValidationError:
+            description: Invalid request.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        Unauthorized:
+            description: Authentication required.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        Forbidden:
+            description: Permission denied.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        NotFound:
+            description: Resource was not found in the verified organization.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }
+        Conflict:
+            description: Conflicting registration or directory entry.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/Error' }

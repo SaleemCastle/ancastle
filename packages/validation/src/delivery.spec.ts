@@ -7,6 +7,12 @@ import {
     deliveryRunQuerySchema,
     deliveryRunSchema,
     deliveryTransitionSchema,
+    createDeliveryDriverSchema,
+    updateDeliveryDriverSchema,
+    deliveryDriverQuerySchema,
+    createDeliveryVehicleSchema,
+    updateDeliveryVehicleSchema,
+    deliveryVehicleQuerySchema,
 } from './delivery.js';
 
 const farmId = '123e4567-e89b-42d3-a456-426614174000';
@@ -29,6 +35,40 @@ const validRun = {
 };
 
 describe('delivery contracts', () => {
+    it('validates strict organization driver directory commands and filters', () => {
+        expect(createDeliveryDriverSchema.safeParse({ userId: lineId }).success).toBe(true);
+        expect(
+            createDeliveryDriverSchema.safeParse({ userId: lineId, role: 'DRIVER' }).success,
+        ).toBe(false);
+        expect(updateDeliveryDriverSchema.safeParse({ isAvailable: false }).success).toBe(true);
+        expect(updateDeliveryDriverSchema.safeParse({}).success).toBe(false);
+        expect(deliveryDriverQuerySchema.parse({ page: '2', isActive: 'false' })).toMatchObject({
+            page: 2,
+            isActive: false,
+        });
+    });
+
+    it('validates exact optional vehicle capacity and bounded registration identity', () => {
+        const vehicle = {
+            registrationCode: '  ab-123  ',
+            make: null,
+            model: 'Flatbed',
+            capacity: { quantity: '1200.125', unit: 'KG' },
+        };
+        expect(createDeliveryVehicleSchema.parse(vehicle).registrationCode).toBe('AB-123');
+        expect(
+            createDeliveryVehicleSchema.safeParse({
+                ...vehicle,
+                capacity: { quantity: '0', unit: 'KG' },
+            }).success,
+        ).toBe(false);
+        expect(updateDeliveryVehicleSchema.safeParse({ capacity: null }).success).toBe(true);
+        expect(updateDeliveryVehicleSchema.safeParse({ organizationId: lineId }).success).toBe(
+            false,
+        );
+        expect(deliveryVehicleQuerySchema.parse({ isAvailable: 'true' }).isAvailable).toBe(true);
+    });
+
     it('accepts strict delivery and pickup schedules using Jamaica local date/time', () => {
         const result = createDeliveryRunSchema.parse({
             ...validRun,

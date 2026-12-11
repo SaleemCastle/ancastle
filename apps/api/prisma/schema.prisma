@@ -117,6 +117,8 @@ model Organization {
   deliveryFulfilmentReferences DeliveryFulfilmentReference[]
   deliveryEvents               DeliveryEvent[]
   deliveryCommandReceipts      DeliveryCommandReceipt[]
+  deliveryDrivers              DeliveryDriver[]
+  deliveryVehicles             DeliveryVehicle[]
 
   @@map("organizations")
 }
@@ -226,7 +228,7 @@ model OrganizationMembership {
   expensePaymentEvents       ExpensePaymentEvent[]        @relation("ExpensePaymentEventActor")
   expenseCommandReceipts     ExpenseCommandReceipt[]      @relation("ExpenseCommandActor")
   expenseFeedUsageProvenance ExpenseFeedUsageProvenance[] @relation("ExpenseFeedUsageProvenanceActor")
-  assignedDeliveryRuns       DeliveryRun[]                @relation("DeliveryAssignmentDriver")
+  deliveryDriver             DeliveryDriver?
   deliveryEvents             DeliveryEvent[]              @relation("DeliveryEventActor")
   deliveryCommandReceipts    DeliveryCommandReceipt[]     @relation("DeliveryCommandActor")
 
@@ -1083,7 +1085,8 @@ model DeliveryRun {
 
   organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   farm         Farm                     @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  driver       OrganizationMembership?  @relation("DeliveryAssignmentDriver", fields: [organizationId, assignedDriverUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
+  driver       DeliveryDriver?          @relation("DeliveryAssignmentDriver", fields: [organizationId, assignedDriverUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
+  vehicle      DeliveryVehicle?         @relation(fields: [organizationId, assignedVehicleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   stops        DeliveryStop[]
   events       DeliveryEvent[]
   commands     DeliveryCommandReceipt[]
@@ -1092,6 +1095,45 @@ model DeliveryRun {
   @@index([organizationId, farmId, scheduledDate, status, id], map: "delivery_runs_scope_schedule_idx")
   @@index([organizationId, assignedDriverUserId, scheduledDate], map: "delivery_runs_driver_schedule_idx")
   @@map("delivery_runs")
+}
+
+model DeliveryDriver {
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  isAvailable    Boolean  @default(true)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membership   OrganizationMembership @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
+  assignedRuns DeliveryRun[]          @relation("DeliveryAssignmentDriver")
+
+  @@id([organizationId, userId])
+  @@index([organizationId, isActive, isAvailable, userId], map: "delivery_drivers_org_status_idx")
+  @@map("delivery_drivers")
+}
+
+model DeliveryVehicle {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  registrationCode String         @db.VarChar(32)
+  make             String?        @db.VarChar(80)
+  model            String?        @db.VarChar(80)
+  capacity         Decimal?       @db.Decimal(18, 3)
+  capacityUnit     InventoryUnit?
+  isAvailable      Boolean        @default(true)
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignedRuns DeliveryRun[]
+
+  @@unique([organizationId, id], map: "delivery_vehicles_scope_id_key")
+  @@unique([organizationId, registrationCode], map: "delivery_vehicles_org_registration_key")
+  @@index([organizationId, isActive, isAvailable, registrationCode], map: "delivery_vehicles_org_status_idx")
+  @@map("delivery_vehicles")
 }
 
 model DeliveryStop {
