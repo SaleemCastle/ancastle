@@ -147,6 +147,14 @@ export default function DeliveryRunsPage({
                                             {farmNames.get(selectedFarm.id) ?? 'Selected farm'}
                                         </strong>
                                     </p>
+                                    {current.permissions.includes('delivery:execute') && (
+                                        <Link
+                                            className="mb-4 inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium underline"
+                                            href={`${applicationHref('/app/delivery-runs', current.organization.id, selectedFarm.id)}&driverId=${encodeURIComponent(context.user.id)}`}
+                                        >
+                                            My assigned deliveries
+                                        </Link>
+                                    )}
                                     <form
                                         action="/app/delivery-runs"
                                         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"

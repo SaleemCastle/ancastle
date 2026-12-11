@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
+import { z } from 'zod';
 import {
     resourceIdSchema,
     deliveryDriverListResponseSchema,
@@ -12,7 +13,13 @@ import {
 import { ManagementPage } from '@/components/management/page';
 import { ManagementApiError, managementApi } from '@/lib/management/api';
 import { applicationHref, type ApplicationSearch } from '@/lib/application/selection';
+import { subtractDeliveryQuantity } from '@/lib/management/delivery-quantity';
 import { DeliveryRunControls } from '../delivery-run-controls';
+import { DeliveryStopOutcome } from '../delivery-stop-outcome';
+
+const flockOptionsSchema = z.object({
+    data: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string() })),
+});
 
 export const metadata: Metadata = { title: 'Delivery run | Ancastle Farms' };
 
@@ -85,6 +92,16 @@ export default async function DeliveryRunDetailPage({
                       )
                     : [];
                 const orderMap = new Map(orders);
+                const hasPoultry = run.stops.some((stop) =>
+                    orderMap.get(stop.orderId)?.lines.some((line) => line.kind === 'POULTRY'),
+                );
+                const flocks =
+                    hasPoultry && current.permissions.includes('flock:read')
+                        ? await managementApi(
+                              `organizations/${current.organization.id}/farms/${farm.id}/flocks?page=1&pageSize=100&isActive=true`,
+                              flockOptionsSchema,
+                          )
+                        : { data: [] };
                 const statusLabel = run.status.replaceAll('_', ' ');
                 const canManage = current.permissions.includes('delivery-directory:manage');
                 const canExecute = current.permissions.includes('delivery:execute');
@@ -208,6 +225,44 @@ export default async function DeliveryRunDetailPage({
                                                 </tbody>
                                             </table>
                                         </div>
+                                        {canExecute &&
+                                            (stop.status === 'READY' ||
+                                                stop.status === 'IN_TRANSIT') && (
+                                                <DeliveryStopOutcome
+                                                    organizationId={current.organization.id}
+                                                    farmId={farm.id}
+                                                    run={run}
+                                                    stopId={stop.id}
+                                                    commandSeed={randomUUID()}
+                                                    flocks={flocks.data}
+                                                    canPartial={stop.status === 'IN_TRANSIT'}
+                                                    lines={stop.lines
+                                                        .map((line) => {
+                                                            const orderLine = order?.lines.find(
+                                                                (entry) =>
+                                                                    entry.id === line.orderLineId,
+                                                            );
+                                                            return {
+                                                                orderLineId: line.orderLineId,
+                                                                label:
+                                                                    orderLine?.productName ??
+                                                                    `Order line ${line.orderLineId}`,
+                                                                remainingQuantity:
+                                                                    subtractDeliveryQuantity(
+                                                                        line.plannedQuantity,
+                                                                        line.deliveredQuantity,
+                                                                    ),
+                                                                unit: line.unit,
+                                                                poultry:
+                                                                    orderLine?.kind === 'POULTRY',
+                                                            };
+                                                        })
+                                                        .filter(
+                                                            (line) =>
+                                                                line.remainingQuantity !== '0',
+                                                        )}
+                                                />
+                                            )}
                                     </article>
                                 );
                             })}
