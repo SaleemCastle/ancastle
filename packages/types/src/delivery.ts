@@ -25,6 +25,15 @@ export const DELIVERY_TRANSITION_ACTIONS = [
 ] as const;
 export type DeliveryTransitionAction = (typeof DELIVERY_TRANSITION_ACTIONS)[number];
 
+export const DELIVERY_EVENT_ACTIONS = [
+    ...DELIVERY_TRANSITION_ACTIONS,
+    'CREATED',
+    'ASSIGNED',
+    'UNASSIGNED',
+    'RESCHEDULE',
+] as const;
+export type DeliveryEventAction = (typeof DELIVERY_EVENT_ACTIONS)[number];
+
 /** Date and time are local wall-clock values in the fixed America/Jamaica zone. */
 export const DELIVERY_TIME_ZONE = 'America/Jamaica' as const;
 export type DeliveryTimeZone = typeof DELIVERY_TIME_ZONE;
@@ -47,6 +56,7 @@ export interface DeliveryStopInput {
 /** farmId selects operational scope; the API must verify farm access independently. */
 export interface CreateDeliveryRunInput {
     farmId: string;
+    scheduledDate: string;
     stops: DeliveryStopInput[];
 }
 
@@ -117,8 +127,9 @@ export interface DeliveryRun {
 
 export interface DeliveryEvent {
     id: string;
-    stopId: string;
-    action: DeliveryTransitionAction | 'CREATED' | 'ASSIGNED' | 'UNASSIGNED';
+    runId: string;
+    stopId: string | null;
+    action: DeliveryEventAction;
     fromStatus: DeliveryStatus | null;
     toStatus: DeliveryStatus;
     actorUserId: string;

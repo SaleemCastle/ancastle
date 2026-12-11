@@ -75,42 +75,48 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  farms                      Farm[]
-  organizationMemberships    OrganizationMembership[]
-  customers                  Customer[]
-  suppliers                  Supplier[]
-  inventoryItems             InventoryItem[]
-  inventoryMovements         InventoryMovement[]
-  flocks                     Flock[]
-  mortalityEvents            MortalityEvent[]
-  feedUsages                 FeedUsage[]
-  salesProducts              SalesProduct[]
-  poultryProductSources      PoultryProductSource[]
-  orders                     Order[]
-  orderLines                 OrderLine[]
-  orderEvents                OrderEvent[]
-  fulfilments                Fulfilment[]
-  fulfilmentLines            FulfilmentLine[]
-  flockSaleDepletions        FlockSaleDepletion[]
-  fulfilmentCommands         FulfilmentCommand[]
-  invoices                   Invoice[]
-  invoiceLines               InvoiceLine[]
-  invoiceAllocations         InvoiceFulfilmentAllocation[]
-  invoiceSequences           InvoiceSequence[]
-  invoiceIssueCommands       InvoiceIssueCommand[]
-  invoiceLifecycleEvents     InvoiceLifecycleEvent[]
-  payments                   Payment[]
-  paymentEvents              PaymentLifecycleEvent[]
-  paymentAllocations         PaymentAllocation[]
-  paymentAllocationReversals PaymentAllocationReversal[]
-  paymentCommands            PaymentCommandReceipt[]
-  expenseCategories          ExpenseCategory[]
-  expenses                   Expense[]
-  expenseLifecycleEvents     ExpenseLifecycleEvent[]
-  expensePaymentEvents       ExpensePaymentEvent[]
-  expenseSourceReferences    ExpenseSourceReference[]
-  expenseFeedUsageProvenance ExpenseFeedUsageProvenance[]
-  expenseCommandReceipts     ExpenseCommandReceipt[]
+  farms                        Farm[]
+  organizationMemberships      OrganizationMembership[]
+  customers                    Customer[]
+  suppliers                    Supplier[]
+  inventoryItems               InventoryItem[]
+  inventoryMovements           InventoryMovement[]
+  flocks                       Flock[]
+  mortalityEvents              MortalityEvent[]
+  feedUsages                   FeedUsage[]
+  salesProducts                SalesProduct[]
+  poultryProductSources        PoultryProductSource[]
+  orders                       Order[]
+  orderLines                   OrderLine[]
+  orderEvents                  OrderEvent[]
+  fulfilments                  Fulfilment[]
+  fulfilmentLines              FulfilmentLine[]
+  flockSaleDepletions          FlockSaleDepletion[]
+  fulfilmentCommands           FulfilmentCommand[]
+  invoices                     Invoice[]
+  invoiceLines                 InvoiceLine[]
+  invoiceAllocations           InvoiceFulfilmentAllocation[]
+  invoiceSequences             InvoiceSequence[]
+  invoiceIssueCommands         InvoiceIssueCommand[]
+  invoiceLifecycleEvents       InvoiceLifecycleEvent[]
+  payments                     Payment[]
+  paymentEvents                PaymentLifecycleEvent[]
+  paymentAllocations           PaymentAllocation[]
+  paymentAllocationReversals   PaymentAllocationReversal[]
+  paymentCommands              PaymentCommandReceipt[]
+  expenseCategories            ExpenseCategory[]
+  expenses                     Expense[]
+  expenseLifecycleEvents       ExpenseLifecycleEvent[]
+  expensePaymentEvents         ExpensePaymentEvent[]
+  expenseSourceReferences      ExpenseSourceReference[]
+  expenseFeedUsageProvenance   ExpenseFeedUsageProvenance[]
+  expenseCommandReceipts       ExpenseCommandReceipt[]
+  deliveryRuns                 DeliveryRun[]
+  deliveryStops                DeliveryStop[]
+  deliveryStopLines            DeliveryStopLine[]
+  deliveryFulfilmentReferences DeliveryFulfilmentReference[]
+  deliveryEvents               DeliveryEvent[]
+  deliveryCommandReceipts      DeliveryCommandReceipt[]
 
   @@map("organizations")
 }
@@ -132,13 +138,19 @@ model Farm {
   mortalityEvents    MortalityEvent[]
   feedUsages         FeedUsage[]
 
-  poultryProductSources PoultryProductSource[]
-  fulfilments           Fulfilment[]
-  invoices              Invoice[]
-  fulfilmentLines       FulfilmentLine[]
-  flockSaleDepletions   FlockSaleDepletion[]
-  fulfilmentCommands    FulfilmentCommand[]
-  expenses              Expense[]
+  poultryProductSources        PoultryProductSource[]
+  fulfilments                  Fulfilment[]
+  invoices                     Invoice[]
+  fulfilmentLines              FulfilmentLine[]
+  flockSaleDepletions          FlockSaleDepletion[]
+  fulfilmentCommands           FulfilmentCommand[]
+  expenses                     Expense[]
+  deliveryRuns                 DeliveryRun[]
+  deliveryStops                DeliveryStop[]
+  deliveryStopLines            DeliveryStopLine[]
+  deliveryFulfilmentReferences DeliveryFulfilmentReference[]
+  deliveryEvents               DeliveryEvent[]
+  deliveryCommandReceipts      DeliveryCommandReceipt[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -162,17 +174,19 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  memberships           OrganizationMembership[]
-  authSessions          AuthSession[]
-  inventoryMovements    InventoryMovement[]
-  mortalityEvents       MortalityEvent[]
-  feedUsages            FeedUsage[]
-  poultryProductSources PoultryProductSource[]
-  orders                Order[]
-  orderEvents           OrderEvent[]
-  fulfilments           Fulfilment[]
-  flockSaleDepletions   FlockSaleDepletion[]
-  fulfilmentCommands    FulfilmentCommand[]
+  memberships             OrganizationMembership[]
+  authSessions            AuthSession[]
+  inventoryMovements      InventoryMovement[]
+  mortalityEvents         MortalityEvent[]
+  feedUsages              FeedUsage[]
+  poultryProductSources   PoultryProductSource[]
+  orders                  Order[]
+  orderEvents             OrderEvent[]
+  fulfilments             Fulfilment[]
+  flockSaleDepletions     FlockSaleDepletion[]
+  fulfilmentCommands      FulfilmentCommand[]
+  deliveryEvents          DeliveryEvent[]          @relation("DeliveryEventActorUser")
+  deliveryCommandReceipts DeliveryCommandReceipt[] @relation("DeliveryCommandActorUser")
 
   @@map("users")
 }
@@ -212,6 +226,9 @@ model OrganizationMembership {
   expensePaymentEvents       ExpensePaymentEvent[]        @relation("ExpensePaymentEventActor")
   expenseCommandReceipts     ExpenseCommandReceipt[]      @relation("ExpenseCommandActor")
   expenseFeedUsageProvenance ExpenseFeedUsageProvenance[] @relation("ExpenseFeedUsageProvenanceActor")
+  assignedDeliveryRuns       DeliveryRun[]                @relation("DeliveryAssignmentDriver")
+  deliveryEvents             DeliveryEvent[]              @relation("DeliveryEventActor")
+  deliveryCommandReceipts    DeliveryCommandReceipt[]     @relation("DeliveryCommandActor")
 
   @@unique([organizationId, id])
   @@unique([organizationId, userId])
@@ -695,6 +712,47 @@ enum FulfilmentOperation {
   REVERSE
 }
 
+enum DeliveryMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum DeliveryStatus {
+  PLANNED
+  READY
+  IN_TRANSIT
+  COMPLETED
+  PARTIALLY_COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum DeliveryEventAction {
+  CREATED
+  ASSIGNED
+  UNASSIGNED
+  READY
+  DISPATCH
+  COMPLETE
+  PARTIAL
+  FAIL
+  CANCEL
+  RESCHEDULE
+}
+
+enum DeliveryCommandOperation {
+  CREATE_RUN
+  ASSIGN_RUN
+  UNASSIGN_RUN
+  READY
+  DISPATCH
+  COMPLETE
+  PARTIAL
+  FAIL
+  CANCEL
+  RESCHEDULE
+}
+
 enum InvoiceTaxTreatmentStatus {
   PENDING_POLICY
   APPROVED_POLICY_NOT_CALCULATED
@@ -794,16 +852,19 @@ model Order {
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
-  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  customer        Customer               @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  actorUser       User                   @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  actorMembership OrganizationMembership @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
-  lines           OrderLine[]
-  events          OrderEvent[]
-  fulfilments     Fulfilment[]
-  invoices        Invoice[]
-  fulfilmentLines FulfilmentLine[]
-  commands        FulfilmentCommand[]
+  organization                 Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer                     Customer                      @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actorUser                    User                          @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorMembership              OrganizationMembership        @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
+  lines                        OrderLine[]
+  events                       OrderEvent[]
+  fulfilments                  Fulfilment[]
+  invoices                     Invoice[]
+  fulfilmentLines              FulfilmentLine[]
+  commands                     FulfilmentCommand[]
+  deliveryStops                DeliveryStop[]
+  deliveryStopLines            DeliveryStopLine[]
+  deliveryFulfilmentReferences DeliveryFulfilmentReference[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -831,12 +892,13 @@ model OrderLine {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
-  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  order         Order            @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  product       SalesProduct     @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  inventoryItem InventoryItem?   @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  allocations   FulfilmentLine[]
-  invoiceLines  InvoiceLine[]
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  order             Order              @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  product           SalesProduct       @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem     InventoryItem?     @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  allocations       FulfilmentLine[]
+  invoiceLines      InvoiceLine[]
+  deliveryStopLines DeliveryStopLine[]
 
   @@unique([organizationId, orderId, id])
   @@unique([organizationId, orderId, lineNumber])
@@ -884,16 +946,17 @@ model Fulfilment {
   postingErrorConfirmed Boolean?
   reversesFulfilmentId  String?        @unique @db.Uuid
 
-  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  farm               Farm                   @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  order              Order                  @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  actorUser          User                   @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  actorMembership    OrganizationMembership @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
-  reversesFulfilment Fulfilment?            @relation("FulfilmentReversal", fields: [organizationId, farmId, orderId, reversesFulfilmentId], references: [organizationId, farmId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
-  reversals          Fulfilment[]           @relation("FulfilmentReversal")
-  invoice            Invoice?               @relation("InvoiceFulfilment")
+  organization       Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm               Farm                          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  order              Order                         @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actorUser          User                          @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorMembership    OrganizationMembership        @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversesFulfilment Fulfilment?                   @relation("FulfilmentReversal", fields: [organizationId, farmId, orderId, reversesFulfilmentId], references: [organizationId, farmId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversals          Fulfilment[]                  @relation("FulfilmentReversal")
+  invoice            Invoice?                      @relation("InvoiceFulfilment")
   lines              FulfilmentLine[]
   commands           FulfilmentCommand[]
+  deliveryReferences DeliveryFulfilmentReference[]
 
   @@unique([organizationId, farmId, orderId, id], map: "fulfilments_scope_id_key")
   @@unique([organizationId, id])
@@ -922,19 +985,20 @@ model FulfilmentLine {
   occurredAt          DateTime
   createdAt           DateTime         @default(now())
 
-  organization      Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  farm              Farm                         @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  order             Order                        @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  orderLine         OrderLine                    @relation(fields: [organizationId, orderId, orderLineId], references: [organizationId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
-  fulfilment        Fulfilment                   @relation(fields: [organizationId, farmId, orderId, fulfilmentId], references: [organizationId, farmId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
-  flock             Flock?                       @relation(fields: [organizationId, farmId, flockId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict)
-  inventoryItem     InventoryItem?               @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  inventoryMovement InventoryMovement?           @relation(fields: [organizationId, farmId, inventoryItemId, inventoryMovementId], references: [organizationId, farmId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
-  reversesLine      FulfilmentLine?              @relation("FulfilmentLineReversal", fields: [organizationId, farmId, orderId, orderLineId, reversesLineId], references: [organizationId, farmId, orderId, orderLineId, id], onDelete: Restrict, onUpdate: Restrict)
-  reversals         FulfilmentLine[]             @relation("FulfilmentLineReversal")
-  depletions        FlockSaleDepletion[]
-  invoiceAllocation InvoiceFulfilmentAllocation? @relation("InvoiceAllocationSource")
-  invoiceLine       InvoiceLine?                 @relation("InvoiceLineSource")
+  organization       Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm               Farm                          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  order              Order                         @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  orderLine          OrderLine                     @relation(fields: [organizationId, orderId, orderLineId], references: [organizationId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
+  fulfilment         Fulfilment                    @relation(fields: [organizationId, farmId, orderId, fulfilmentId], references: [organizationId, farmId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
+  flock              Flock?                        @relation(fields: [organizationId, farmId, flockId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem      InventoryItem?                @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  inventoryMovement  InventoryMovement?            @relation(fields: [organizationId, farmId, inventoryItemId, inventoryMovementId], references: [organizationId, farmId, inventoryItemId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversesLine       FulfilmentLine?               @relation("FulfilmentLineReversal", fields: [organizationId, farmId, orderId, orderLineId, reversesLineId], references: [organizationId, farmId, orderId, orderLineId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversals          FulfilmentLine[]              @relation("FulfilmentLineReversal")
+  depletions         FlockSaleDepletion[]
+  deliveryReferences DeliveryFulfilmentReference[]
+  invoiceAllocation  InvoiceFulfilmentAllocation?  @relation("InvoiceAllocationSource")
+  invoiceLine        InvoiceLine?                  @relation("InvoiceLineSource")
 
   @@unique([organizationId, farmId, orderId, orderLineId, id], map: "fulfilment_lines_scope_id_key")
   @@unique([organizationId, farmId, flockId, id], map: "fulfilment_lines_flock_id_key")
@@ -1001,6 +1065,179 @@ model FulfilmentCommand {
   @@index([organizationId, orderId])
   @@index([actorUserId])
   @@map("fulfilment_commands")
+}
+
+// Delivery records represent plans and custody attempts. Actual inventory and
+// flock effects remain exclusively in the referenced M5 Fulfilment ledger.
+model DeliveryRun {
+  id                   String         @id @default(uuid()) @db.Uuid
+  organizationId       String         @db.Uuid
+  farmId               String         @db.Uuid
+  scheduledDate        DateTime       @db.Date
+  status               DeliveryStatus @default(PLANNED)
+  version              Int            @default(1)
+  assignedDriverUserId String?        @db.Uuid
+  assignedVehicleId    String?        @db.Uuid
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm         Farm                     @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver       OrganizationMembership?  @relation("DeliveryAssignmentDriver", fields: [organizationId, assignedDriverUserId], references: [organizationId, userId], onDelete: Restrict, onUpdate: Restrict)
+  stops        DeliveryStop[]
+  events       DeliveryEvent[]
+  commands     DeliveryCommandReceipt[]
+
+  @@unique([organizationId, farmId, id], map: "delivery_runs_scope_id_key")
+  @@index([organizationId, farmId, scheduledDate, status, id], map: "delivery_runs_scope_schedule_idx")
+  @@index([organizationId, assignedDriverUserId, scheduledDate], map: "delivery_runs_driver_schedule_idx")
+  @@map("delivery_runs")
+}
+
+model DeliveryStop {
+  id                   String         @id @default(uuid()) @db.Uuid
+  organizationId       String         @db.Uuid
+  farmId               String         @db.Uuid
+  deliveryRunId        String         @db.Uuid
+  orderId              String         @db.Uuid
+  stopNumber           Int
+  method               DeliveryMethod
+  status               DeliveryStatus @default(PLANNED)
+  scheduledTime        String         @db.VarChar(5)
+  deliveryAddress      String?
+  deliveryInstructions String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  organization Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm         Farm                          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  run          DeliveryRun                   @relation(fields: [organizationId, farmId, deliveryRunId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict)
+  order        Order                         @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines        DeliveryStopLine[]
+  events       DeliveryEvent[]
+  commands     DeliveryCommandReceipt[]
+  references   DeliveryFulfilmentReference[]
+
+  @@unique([organizationId, farmId, deliveryRunId, id], map: "delivery_stops_scope_id_key")
+  @@unique([organizationId, farmId, deliveryRunId, orderId, id], map: "delivery_stops_order_scope_id_key")
+  @@unique([deliveryRunId, orderId], map: "delivery_stops_run_order_key")
+  @@unique([deliveryRunId, stopNumber], map: "delivery_stops_run_number_key")
+  @@index([organizationId, farmId, orderId, status], map: "delivery_stops_order_scope_idx")
+  @@map("delivery_stops")
+}
+
+model DeliveryStopLine {
+  id                String        @id @default(uuid()) @db.Uuid
+  organizationId    String        @db.Uuid
+  farmId            String        @db.Uuid
+  deliveryRunId     String        @db.Uuid
+  deliveryStopId    String        @db.Uuid
+  orderId           String        @db.Uuid
+  orderLineId       String        @db.Uuid
+  plannedQuantity   Decimal       @db.Decimal(18, 3)
+  deliveredQuantity Decimal       @default(0) @db.Decimal(18, 3)
+  unit              InventoryUnit
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  organization Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm         Farm                          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  stop         DeliveryStop                  @relation(fields: [organizationId, farmId, deliveryRunId, deliveryStopId, orderId], references: [organizationId, farmId, deliveryRunId, id, orderId], onDelete: Restrict, onUpdate: Restrict)
+  order        Order                         @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  orderLine    OrderLine                     @relation(fields: [organizationId, orderId, orderLineId], references: [organizationId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
+  references   DeliveryFulfilmentReference[]
+
+  @@unique([organizationId, farmId, deliveryRunId, deliveryStopId, orderId, orderLineId], map: "delivery_stop_lines_source_key")
+  @@unique([organizationId, farmId, deliveryRunId, deliveryStopId, orderId, orderLineId, id], map: "delivery_stop_lines_scope_id_key")
+  @@index([organizationId, farmId, orderId, orderLineId], map: "delivery_stop_lines_order_scope_idx")
+  @@map("delivery_stop_lines")
+}
+
+model DeliveryFulfilmentReference {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @db.Uuid
+  farmId             String   @db.Uuid
+  deliveryRunId      String   @db.Uuid
+  deliveryStopId     String   @db.Uuid
+  deliveryStopLineId String   @db.Uuid
+  orderId            String   @db.Uuid
+  orderLineId        String   @db.Uuid
+  fulfilmentId       String   @db.Uuid
+  fulfilmentLineId   String   @unique @db.Uuid
+  quantity           Decimal  @db.Decimal(18, 3)
+  createdAt          DateTime @default(now())
+
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm           Farm             @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  stop           DeliveryStop     @relation(fields: [organizationId, farmId, deliveryRunId, deliveryStopId], references: [organizationId, farmId, deliveryRunId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_fulfilment_refs_stop_fkey")
+  stopLine       DeliveryStopLine @relation(fields: [organizationId, farmId, deliveryRunId, deliveryStopId, orderId, orderLineId, deliveryStopLineId], references: [organizationId, farmId, deliveryRunId, deliveryStopId, orderId, orderLineId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_fulfilment_refs_stop_line_fkey")
+  order          Order            @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  fulfilment     Fulfilment       @relation(fields: [organizationId, farmId, orderId, fulfilmentId], references: [organizationId, farmId, orderId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_fulfilment_refs_fulfilment_fkey")
+  fulfilmentLine FulfilmentLine   @relation(fields: [organizationId, farmId, orderId, orderLineId, fulfilmentLineId], references: [organizationId, farmId, orderId, orderLineId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_fulfilment_refs_fulfilment_line_fkey")
+
+  @@index([organizationId, farmId, deliveryRunId, deliveryStopId, createdAt, id], map: "delivery_fulfilment_refs_stop_idx")
+  @@index([organizationId, farmId, orderId, orderLineId], map: "delivery_fulfilment_refs_order_line_idx")
+  @@map("delivery_fulfilment_references")
+}
+
+model DeliveryEvent {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @db.Uuid
+  farmId            String              @db.Uuid
+  deliveryRunId     String              @db.Uuid
+  deliveryStopId    String?             @db.Uuid
+  runVersion        Int
+  commandKey        String              @db.Uuid
+  action            DeliveryEventAction
+  fromStatus        DeliveryStatus?
+  toStatus          DeliveryStatus
+  actorUserId       String              @db.Uuid
+  actorMembershipId String              @db.Uuid
+  reason            String?
+  beforeState       Json?
+  afterState        Json
+  createdAt         DateTime            @default(now())
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm            Farm                   @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  run             DeliveryRun            @relation(fields: [organizationId, farmId, deliveryRunId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_events_run_fkey")
+  stop            DeliveryStop?          @relation(fields: [organizationId, farmId, deliveryRunId, deliveryStopId], references: [organizationId, farmId, deliveryRunId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_events_stop_fkey")
+  actorUser       User                   @relation("DeliveryEventActorUser", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorMembership OrganizationMembership @relation("DeliveryEventActor", fields: [organizationId, actorMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, farmId, deliveryRunId, runVersion, deliveryStopId], map: "delivery_events_scope_version_stop_key")
+  @@index([organizationId, farmId, deliveryRunId, createdAt, id], map: "delivery_events_run_history_idx")
+  @@index([organizationId, farmId, deliveryStopId, createdAt, id], map: "delivery_events_stop_history_idx")
+  @@map("delivery_events")
+}
+
+model DeliveryCommandReceipt {
+  id                String                   @id @default(uuid()) @db.Uuid
+  organizationId    String                   @db.Uuid
+  farmId            String                   @db.Uuid
+  deliveryRunId     String                   @db.Uuid
+  deliveryStopId    String?                  @db.Uuid
+  operation         DeliveryCommandOperation
+  key               String                   @db.Uuid
+  requestHash       String                   @db.Char(64)
+  hashVersion       Int
+  runVersion        Int
+  actorUserId       String                   @db.Uuid
+  actorMembershipId String                   @db.Uuid
+  responseStatus    Int                      @default(200)
+  createdAt         DateTime                 @default(now())
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm            Farm                   @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  run             DeliveryRun            @relation(fields: [organizationId, farmId, deliveryRunId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_command_receipts_run_fkey")
+  stop            DeliveryStop?          @relation(fields: [organizationId, farmId, deliveryRunId, deliveryStopId], references: [organizationId, farmId, deliveryRunId, id], onDelete: Restrict, onUpdate: Restrict, map: "delivery_command_receipts_stop_fkey")
+  actorUser       User                   @relation("DeliveryCommandActorUser", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorMembership OrganizationMembership @relation("DeliveryCommandActor", fields: [organizationId, actorMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, key], map: "delivery_command_receipts_scope_key")
+  @@index([organizationId, farmId, deliveryRunId, createdAt], map: "delivery_command_receipts_run_idx")
+  @@index([organizationId, actorMembershipId, createdAt], map: "delivery_command_receipts_actor_idx")
+  @@map("delivery_command_receipts")
 }
 
 model Invoice {

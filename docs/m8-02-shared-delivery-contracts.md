@@ -45,6 +45,10 @@ Focused contract coverage is in `packages/validation/src/delivery.spec.ts`.
 - Responses use strict schemas and include run/stop versions or statuses,
   quantities, fulfilment-line references, and timestamps. A response schema
   validates shape, not ownership or authorization.
+- Audit events identify their run and allow a null stop for run-level creation
+  and assignment actions. Stop lifecycle events identify the affected stop.
+  Rescheduling is represented as an immutable event while its command contract
+  is added with the scheduling API.
 
 ## M8-01 boundary
 
