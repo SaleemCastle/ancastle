@@ -240,6 +240,9 @@ export class DeliveryRunsService {
             toStatus: event.toStatus,
             actorUserId: event.actorUserId,
             reason: event.reason,
+            recipientAcknowledgement: event.recipientAcknowledgement,
+            recipientAcknowledgedAt:
+              event.recipientAcknowledgedAt?.toISOString() ?? null,
             createdAt: event.createdAt.toISOString(),
           })),
           meta: {
@@ -646,6 +649,8 @@ export class DeliveryRunsService {
             input.action === 'PARTIAL' || input.action === 'FAIL'
               ? input.reason
               : null;
+          const recipientAcknowledgement =
+            input.action === 'FAIL' ? null : input.recipientAcknowledgement;
           const afterStop = {
             scheduledTime: stop.scheduledTime,
             deliveredLines: [...deliveredByLine].map(
@@ -669,6 +674,9 @@ export class DeliveryRunsService {
               actorUserId: context.userId,
               actorMembershipId: context.membershipId,
               reason,
+              recipientAcknowledgement,
+              recipientAcknowledgedAt:
+                recipientAcknowledgement === 'ACKNOWLEDGED' ? new Date() : null,
               beforeState: {
                 scheduledTime: stop.scheduledTime,
                 status: stop.status,

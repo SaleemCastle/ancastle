@@ -145,6 +145,24 @@ describe('M8-03 delivery persistence migration (isolated PostgreSQL)', () => {
         'delivery_events',
         'delivery_command_receipts',
       ]);
+      const acknowledgementColumns = await database.prisma.$queryRaw<
+        { column_name: string }[]
+      >`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'delivery_events'
+          AND column_name IN ('recipientAcknowledgement', 'recipientAcknowledgedAt')
+        ORDER BY column_name
+      `;
+      expect(
+        acknowledgementColumns.map(({ column_name }) => column_name),
+      ).toEqual(['recipientAcknowledgedAt', 'recipientAcknowledgement']);
+      const acknowledgementConstraint = await database.prisma.$queryRaw<
+        { convalidated: boolean }[]
+      >`
+        SELECT convalidated FROM pg_constraint
+        WHERE conname = 'delivery_events_recipient_acknowledgement_integrity'
+      `;
+      expect(acknowledgementConstraint).toEqual([{ convalidated: false }]);
 
       const run = await database.prisma.$transaction(async (tx) => {
         const created = await createRun(tx, {

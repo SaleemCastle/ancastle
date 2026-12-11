@@ -1,5 +1,6 @@
 import {
     DELIVERY_METHODS,
+    DELIVERY_ACKNOWLEDGEMENT_RESULTS,
     DELIVERY_EVENT_ACTIONS,
     DELIVERY_STATUSES,
     DELIVERY_TIME_ZONE,
@@ -32,6 +33,7 @@ import { activeStatusQuerySchema } from './pagination.js';
 const id = resourceIdSchema;
 const version = z.number().int().min(1).max(2_147_483_647);
 const reason = z.string().trim().min(1).max(500);
+const acknowledgementResult = z.enum(DELIVERY_ACKNOWLEDGEMENT_RESULTS);
 const jamaicaDate = z.iso.date().refine((value) => value >= '0001-01-01', 'Invalid year');
 /** Schedules use 24-hour Jamaican local wall time, without seconds or caller-set zones. */
 const jamaicaTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -144,6 +146,7 @@ export const deliveryTransitionSchema = z.discriminatedUnion('action', [
             action: z.literal('COMPLETE'),
             expectedVersion: version,
             deliveredLines: deliveryOutcomeLines,
+            recipientAcknowledgement: acknowledgementResult,
         })
         .strict(),
     z
@@ -152,6 +155,7 @@ export const deliveryTransitionSchema = z.discriminatedUnion('action', [
             expectedVersion: version,
             deliveredLines: deliveryOutcomeLines,
             reason,
+            recipientAcknowledgement: acknowledgementResult,
         })
         .strict(),
     z.object({ action: z.literal('FAIL'), expectedVersion: version, reason }).strict(),
@@ -168,6 +172,7 @@ export const deliveryOutcomeSchema = z.discriminatedUnion('action', [
             action: z.literal('COMPLETE'),
             expectedVersion: version,
             deliveredLines: deliveryOutcomeLines,
+            recipientAcknowledgement: acknowledgementResult,
         })
         .strict(),
     z
@@ -176,6 +181,7 @@ export const deliveryOutcomeSchema = z.discriminatedUnion('action', [
             expectedVersion: version,
             deliveredLines: deliveryOutcomeLines,
             reason,
+            recipientAcknowledgement: acknowledgementResult,
         })
         .strict(),
     z.object({ action: z.literal('FAIL'), expectedVersion: version, reason }).strict(),
@@ -351,6 +357,8 @@ export const deliveryEventSchema = z
         toStatus: deliveryStatusSchema,
         actorUserId: id,
         reason: z.string().trim().max(500).nullable(),
+        recipientAcknowledgement: acknowledgementResult.nullable(),
+        recipientAcknowledgedAt: z.iso.datetime({ offset: true }).nullable(),
         createdAt: z.iso.datetime({ offset: true }),
     })
     .strict() satisfies z.ZodType<DeliveryEvent>;

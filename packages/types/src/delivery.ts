@@ -34,6 +34,13 @@ export const DELIVERY_EVENT_ACTIONS = [
 ] as const;
 export type DeliveryEventAction = (typeof DELIVERY_EVENT_ACTIONS)[number];
 
+export const DELIVERY_ACKNOWLEDGEMENT_RESULTS = [
+    'ACKNOWLEDGED',
+    'DECLINED',
+    'UNAVAILABLE',
+] as const;
+export type DeliveryAcknowledgementResult = (typeof DELIVERY_ACKNOWLEDGEMENT_RESULTS)[number];
+
 /** Date and time are local wall-clock values in the fixed America/Jamaica zone. */
 export const DELIVERY_TIME_ZONE = 'America/Jamaica' as const;
 export type DeliveryTimeZone = typeof DELIVERY_TIME_ZONE;
@@ -83,22 +90,30 @@ export type DeliveryTransitionInput =
           action: 'COMPLETE';
           expectedVersion: number;
           deliveredLines: DeliveryOutcomeLineInput[];
+          recipientAcknowledgement: DeliveryAcknowledgementResult;
       }
     | {
           action: 'PARTIAL';
           expectedVersion: number;
           deliveredLines: DeliveryOutcomeLineInput[];
           reason: string;
+          recipientAcknowledgement: DeliveryAcknowledgementResult;
       }
     | { action: 'FAIL' | 'CANCEL'; expectedVersion: number; reason: string };
 
 export type DeliveryOutcomeInput =
-    | { action: 'COMPLETE'; expectedVersion: number; deliveredLines: DeliveryOutcomeLineInput[] }
+    | {
+          action: 'COMPLETE';
+          expectedVersion: number;
+          deliveredLines: DeliveryOutcomeLineInput[];
+          recipientAcknowledgement: DeliveryAcknowledgementResult;
+      }
     | {
           action: 'PARTIAL';
           expectedVersion: number;
           deliveredLines: DeliveryOutcomeLineInput[];
           reason: string;
+          recipientAcknowledgement: DeliveryAcknowledgementResult;
       }
     | { action: 'FAIL'; expectedVersion: number; reason: string };
 
@@ -159,6 +174,8 @@ export interface DeliveryEvent {
     toStatus: DeliveryStatus;
     actorUserId: string;
     reason: string | null;
+    recipientAcknowledgement: DeliveryAcknowledgementResult | null;
+    recipientAcknowledgedAt: string | null;
     createdAt: string;
 }
 

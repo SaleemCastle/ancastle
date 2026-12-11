@@ -34,6 +34,7 @@ body:
         {
           "action": "COMPLETE",
           "expectedVersion": 4,
+          "recipientAcknowledgement": "ACKNOWLEDGED",
           "deliveredLines": [
             {
               "orderLineId": "492669da-1546-e1bb-6197-d58f05d62445",

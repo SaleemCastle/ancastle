@@ -598,7 +598,7 @@ components:
             oneOf:
                 - type: object
                   additionalProperties: false
-                  required: [action, expectedVersion, deliveredLines]
+                  required: [action, expectedVersion, deliveredLines, recipientAcknowledgement]
                   properties:
                       action: { type: string, const: COMPLETE }
                       expectedVersion: { type: integer, minimum: 1 }
@@ -609,9 +609,12 @@ components:
                               maxItems: 100,
                               items: { $ref: '#/components/schemas/OutcomeLine' },
                           }
+                      recipientAcknowledgement:
+                          { type: string, enum: [ACKNOWLEDGED, DECLINED, UNAVAILABLE] }
                 - type: object
                   additionalProperties: false
-                  required: [action, expectedVersion, deliveredLines, reason]
+                  required:
+                      [action, expectedVersion, deliveredLines, reason, recipientAcknowledgement]
                   properties:
                       action: { type: string, const: PARTIAL }
                       expectedVersion: { type: integer, minimum: 1 }
@@ -623,6 +626,8 @@ components:
                               items: { $ref: '#/components/schemas/OutcomeLine' },
                           }
                       reason: { type: string, minLength: 1, maxLength: 500 }
+                      recipientAcknowledgement:
+                          { type: string, enum: [ACKNOWLEDGED, DECLINED, UNAVAILABLE] }
                 - type: object
                   additionalProperties: false
                   required: [action, expectedVersion, reason]
@@ -715,7 +720,19 @@ components:
             type: object
             additionalProperties: false
             required:
-                [id, runId, stopId, action, fromStatus, toStatus, actorUserId, reason, createdAt]
+                [
+                    id,
+                    runId,
+                    stopId,
+                    action,
+                    fromStatus,
+                    toStatus,
+                    actorUserId,
+                    reason,
+                    recipientAcknowledgement,
+                    recipientAcknowledgedAt,
+                    createdAt,
+                ]
             properties:
                 id: { type: string, format: uuid }
                 runId: { type: string, format: uuid }
@@ -741,6 +758,9 @@ components:
                 toStatus: { type: string }
                 actorUserId: { type: string, format: uuid }
                 reason: { type: [string, 'null'], maxLength: 500 }
+                recipientAcknowledgement:
+                    { type: [string, 'null'], enum: [ACKNOWLEDGED, DECLINED, UNAVAILABLE, 'null'] }
+                recipientAcknowledgedAt: { type: [string, 'null'], format: date-time }
                 createdAt: { type: string, format: date-time }
         EventListResponse:
             type: object
