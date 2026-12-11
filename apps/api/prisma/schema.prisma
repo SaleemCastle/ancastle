@@ -742,6 +742,12 @@ enum DeliveryEventAction {
   RESCHEDULE
 }
 
+enum DeliveryAcknowledgementResult {
+  ACKNOWLEDGED
+  DECLINED
+  UNAVAILABLE
+}
+
 enum DeliveryCommandOperation {
   CREATE_RUN
   ASSIGN_RUN
@@ -1223,22 +1229,24 @@ model DeliveryFulfilmentReference {
 }
 
 model DeliveryEvent {
-  id                String              @id @default(uuid()) @db.Uuid
-  organizationId    String              @db.Uuid
-  farmId            String              @db.Uuid
-  deliveryRunId     String              @db.Uuid
-  deliveryStopId    String?             @db.Uuid
-  runVersion        Int
-  commandKey        String              @db.Uuid
-  action            DeliveryEventAction
-  fromStatus        DeliveryStatus?
-  toStatus          DeliveryStatus
-  actorUserId       String              @db.Uuid
-  actorMembershipId String              @db.Uuid
-  reason            String?
-  beforeState       Json?
-  afterState        Json
-  createdAt         DateTime            @default(now())
+  id                       String                         @id @default(uuid()) @db.Uuid
+  organizationId           String                         @db.Uuid
+  farmId                   String                         @db.Uuid
+  deliveryRunId            String                         @db.Uuid
+  deliveryStopId           String?                        @db.Uuid
+  runVersion               Int
+  commandKey               String                         @db.Uuid
+  action                   DeliveryEventAction
+  fromStatus               DeliveryStatus?
+  toStatus                 DeliveryStatus
+  actorUserId              String                         @db.Uuid
+  actorMembershipId        String                         @db.Uuid
+  reason                   String?
+  recipientAcknowledgement DeliveryAcknowledgementResult?
+  recipientAcknowledgedAt  DateTime?                      @db.Timestamp(3)
+  beforeState              Json?
+  afterState               Json
+  createdAt                DateTime                       @default(now())
 
   organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   farm            Farm                   @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)

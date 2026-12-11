@@ -104,6 +104,7 @@ describe('delivery contracts', () => {
                 action: 'PARTIAL',
                 expectedVersion: 2,
                 reason: 'Customer accepted the available quantity',
+                recipientAcknowledgement: 'UNAVAILABLE',
                 deliveredLines: [{ orderLineId: lineId, quantity: '1.125', unit: 'KG' }],
             }).success,
         ).toBe(true);
@@ -119,13 +120,22 @@ describe('delivery contracts', () => {
             deliveryOutcomeSchema.safeParse({
                 action: 'COMPLETE',
                 expectedVersion: 2,
+                recipientAcknowledgement: 'ACKNOWLEDGED',
                 deliveredLines: [{ orderLineId: lineId, quantity: '1.1234', unit: 'KG' }],
+            }).success,
+        ).toBe(false);
+        expect(
+            deliveryOutcomeSchema.safeParse({
+                action: 'COMPLETE',
+                expectedVersion: 2,
+                deliveredLines: [{ orderLineId: lineId, quantity: '1', unit: 'KG' }],
             }).success,
         ).toBe(false);
         expect(
             deliveryTransitionSchema.safeParse({
                 action: 'COMPLETE',
                 expectedVersion: 2,
+                recipientAcknowledgement: 'ACKNOWLEDGED',
                 deliveredLines: [
                     { orderLineId: lineId, quantity: '1', unit: 'KG', flockId: farmId },
                 ],
@@ -266,6 +276,7 @@ describe('delivery contracts', () => {
                 expectedVersion: 1,
                 deliveredLines: [{ orderLineId: lineId, quantity: '1', unit: 'KG' }],
                 reason: 'One item unavailable',
+                recipientAcknowledgement: 'UNAVAILABLE',
             }).success,
         ).toBe(true);
         expect(
@@ -409,6 +420,8 @@ describe('delivery contracts', () => {
             toStatus: 'PLANNED',
             actorUserId: farmId,
             reason: null,
+            recipientAcknowledgement: null,
+            recipientAcknowledgedAt: null,
             createdAt: '2026-12-07T14:00:00Z',
         };
         expect(deliveryEventSchema.safeParse(event).success).toBe(true);

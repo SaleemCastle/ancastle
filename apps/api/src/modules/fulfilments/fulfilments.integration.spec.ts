@@ -845,8 +845,19 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
     const outcomePayload = {
       action: 'COMPLETE',
       expectedVersion: 4,
+      recipientAcknowledgement: 'ACKNOWLEDGED',
       deliveredLines: [{ orderLineId: line.id, quantity: '4.125', unit: 'KG' }],
     };
+    await api()
+      .post(outcomePath)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        action: 'COMPLETE',
+        expectedVersion: 4,
+        deliveredLines: outcomePayload.deliveredLines,
+      })
+      .expect(400);
     const handedOver = await api()
       .post(outcomePath)
       .set('Authorization', bearer(staffToken))
@@ -865,6 +876,20 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       .send(outcomePayload)
       .expect(200);
     expect(replay.body.data.id).toBe(runId);
+    const acknowledgementHistory = await api()
+      .get(`${runPath}/events?page=1&pageSize=20`)
+      .set('Authorization', bearer(staffToken))
+      .expect(200);
+    const acknowledgementEvent = acknowledgementHistory.body.data.find(
+      (event: { stopId: string | null; action: string }) =>
+        event.stopId === stopId && event.action === 'COMPLETE',
+    );
+    expect(acknowledgementEvent).toMatchObject({
+      recipientAcknowledgement: 'ACKNOWLEDGED',
+    });
+    expect(acknowledgementEvent.recipientAcknowledgedAt).toEqual(
+      expect.any(String),
+    );
     expect(
       await prisma.fulfilment.count({
         where: {
