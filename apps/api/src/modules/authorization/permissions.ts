@@ -62,6 +62,8 @@ export const Permission = {
 
   DELIVERY_DIRECTORY_READ: 'delivery-directory:read',
   DELIVERY_DIRECTORY_MANAGE: 'delivery-directory:manage',
+  DELIVERY_EXECUTE: 'delivery:execute',
+  DELIVERY_EXECUTE_ANY: 'delivery:execute-any',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];

@@ -14,6 +14,8 @@ import {
     type DeliveryStop,
     type DeliveryStopInput,
     type DeliveryTransitionInput,
+    type DeliveryOutcomeInput,
+    type DeliveryRunStateInput,
     type CreateDeliveryDriverInput,
     type UpdateDeliveryDriverInput,
     type DeliveryDriverQuery,
@@ -66,6 +68,20 @@ const deliveryLines = z
         const ids = lines.map((line) => line.orderLineId.toLowerCase());
         if (new Set(ids).size !== ids.length) {
             ctx.addIssue({ code: 'custom', message: 'Order lines must be unique' });
+        }
+    });
+
+const deliveryOutcomeLines = z
+    .array(deliveryQuantityLineSchema.extend({ flockId: id.optional() }).strict())
+    .min(1)
+    .max(100)
+    .superRefine((lines, ctx) => {
+        const keys = lines.map(
+            (line) =>
+                `${line.orderLineId.toLowerCase()}:${line.flockId?.toLowerCase() ?? 'produce'}`,
+        );
+        if (new Set(keys).size !== keys.length) {
+            ctx.addIssue({ code: 'custom', message: 'Duplicate delivered source allocation' });
         }
     });
 
@@ -127,20 +143,43 @@ export const deliveryTransitionSchema = z.discriminatedUnion('action', [
         .object({
             action: z.literal('COMPLETE'),
             expectedVersion: version,
-            deliveredLines: deliveryLines,
+            deliveredLines: deliveryOutcomeLines,
         })
         .strict(),
     z
         .object({
             action: z.literal('PARTIAL'),
             expectedVersion: version,
-            deliveredLines: deliveryLines,
+            deliveredLines: deliveryOutcomeLines,
             reason,
         })
         .strict(),
     z.object({ action: z.literal('FAIL'), expectedVersion: version, reason }).strict(),
     z.object({ action: z.literal('CANCEL'), expectedVersion: version, reason }).strict(),
 ]) satisfies z.ZodType<DeliveryTransitionInput>;
+
+export const deliveryRunStateSchema = z
+    .object({ action: z.enum(['READY', 'DISPATCH']), expectedVersion: version })
+    .strict() satisfies z.ZodType<DeliveryRunStateInput>;
+
+export const deliveryOutcomeSchema = z.discriminatedUnion('action', [
+    z
+        .object({
+            action: z.literal('COMPLETE'),
+            expectedVersion: version,
+            deliveredLines: deliveryOutcomeLines,
+        })
+        .strict(),
+    z
+        .object({
+            action: z.literal('PARTIAL'),
+            expectedVersion: version,
+            deliveredLines: deliveryOutcomeLines,
+            reason,
+        })
+        .strict(),
+    z.object({ action: z.literal('FAIL'), expectedVersion: version, reason }).strict(),
+]) satisfies z.ZodType<DeliveryOutcomeInput>;
 
 export const deliveryCancelSchema = z
     .object({ action: z.literal('CANCEL'), expectedVersion: version, reason })
@@ -422,6 +461,8 @@ export type RescheduleDeliveryRunInputType = z.infer<typeof rescheduleDeliveryRu
 export type CreateDeliveryRunInputType = z.infer<typeof createDeliveryRunSchema>;
 export type AssignDeliveryRunInputType = z.infer<typeof assignDeliveryRunSchema>;
 export type DeliveryTransitionInputType = z.infer<typeof deliveryTransitionSchema>;
+export type DeliveryOutcomeInputType = z.infer<typeof deliveryOutcomeSchema>;
+export type DeliveryRunStateInputType = z.infer<typeof deliveryRunStateSchema>;
 export type DeliveryLineResponse = z.infer<typeof deliveryLineSchema>;
 export type CreateDeliveryDriverInputType = z.infer<typeof createDeliveryDriverSchema>;
 export type UpdateDeliveryDriverInputType = z.infer<typeof updateDeliveryDriverSchema>;

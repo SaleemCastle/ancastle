@@ -9,16 +9,21 @@ import type {
 import {
   assignDeliveryRunSchema,
   createDeliveryRunSchema,
+  deliveryOutcomeSchema,
   deliveryRequestHeadersSchema,
   deliveryEventQuerySchema,
   deliveryRunQuerySchema,
   deliveryRunSchema,
+  deliveryRunStateSchema,
   rescheduleDeliveryRunSchema,
   resourceIdSchema,
+  type PostFulfilmentInput,
   type AssignDeliveryRunInputType,
   type CreateDeliveryRunInputType,
   type DeliveryRunQuery,
   type DeliveryEventQuery,
+  type DeliveryOutcomeInputType,
+  type DeliveryRunStateInputType,
   type RescheduleDeliveryRunInputType,
   type DeliveryTransitionInputType,
 } from '@ancastle/validation';
@@ -35,6 +40,7 @@ import { AuthorizationService } from '../authorization/authorization.service.js'
 import { FarmAccessService } from '../authorization/farm-access.service.js';
 import type { OrganizationContext } from '../authorization/organization-context.js';
 import { Permission } from '../authorization/permissions.js';
+import { FulfilmentsService } from '../fulfilments/fulfilments.service.js';
 
 const includeRun = {
   stops: {
@@ -103,6 +109,7 @@ export class DeliveryRunsService {
     private readonly prisma: PrismaService,
     private readonly farms: FarmAccessService,
     private readonly authorization: AuthorizationService,
+    private readonly fulfilments: FulfilmentsService,
   ) {}
 
   async list(
@@ -245,6 +252,491 @@ export class DeliveryRunsService {
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  }
+
+  async ready(
+    context: OrganizationContext,
+    farmId: string,
+    runId: string,
+    key: string,
+    raw: DeliveryRunStateInputType,
+  ) {
+    const input = new ZodValidationPipe(deliveryRunStateSchema).transform(raw);
+    if (input.action !== 'READY')
+      throw fail(
+        'DELIVERY_TRANSITION_INVALID',
+        'Expected a READY command',
+        400,
+      );
+    return (
+      await this.change(
+        context,
+        farmId,
+        runId,
+        key,
+        DeliveryCommandOperation.READY,
+        input,
+        async (_tx, run) => {
+          if (run.status !== DeliveryStatus.PLANNED)
+            throw fail(
+              'DELIVERY_STATE_CONFLICT',
+              'Only planned runs can be marked ready',
+            );
+          if (!run.assignedDriverUserId)
+            throw fail(
+              'DELIVERY_RESOURCE_UNAVAILABLE',
+              'Assign a driver before marking the run ready',
+            );
+          return {
+            action: DeliveryEventAction.READY,
+            operation: DeliveryCommandOperation.READY,
+            data: { status: DeliveryStatus.READY },
+            stopTransition: DeliveryStatus.READY,
+          };
+        },
+        input.expectedVersion,
+      )
+    ).data;
+  }
+
+  async dispatch(
+    context: OrganizationContext,
+    farmId: string,
+    runId: string,
+    key: string,
+    raw: DeliveryRunStateInputType,
+  ) {
+    const input = new ZodValidationPipe(deliveryRunStateSchema).transform(raw);
+    if (input.action !== 'DISPATCH')
+      throw fail(
+        'DELIVERY_TRANSITION_INVALID',
+        'Expected a DISPATCH command',
+        400,
+      );
+    return (
+      await this.change(
+        context,
+        farmId,
+        runId,
+        key,
+        DeliveryCommandOperation.DISPATCH,
+        input,
+        async (_tx, run) => {
+          this.assertExecutionAccess(context, run);
+          if (run.status !== DeliveryStatus.READY)
+            throw fail(
+              'DELIVERY_STATE_CONFLICT',
+              'Only ready runs can be dispatched',
+            );
+          return {
+            action: DeliveryEventAction.DISPATCH,
+            operation: DeliveryCommandOperation.DISPATCH,
+            data: { status: DeliveryStatus.IN_TRANSIT },
+            stopTransition: DeliveryStatus.IN_TRANSIT,
+          };
+        },
+        input.expectedVersion,
+        undefined,
+        Permission.DELIVERY_EXECUTE,
+      )
+    ).data;
+  }
+
+  async outcome(
+    context: OrganizationContext,
+    farmId: string,
+    runId: string,
+    stopId: string,
+    key: string,
+    raw: DeliveryOutcomeInputType,
+  ): Promise<DeliveryRunDto> {
+    const input = new ZodValidationPipe(deliveryOutcomeSchema).transform(raw);
+    farmId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(farmId),
+    );
+    runId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(runId),
+    );
+    stopId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(stopId),
+    );
+    key = this.key(key);
+    const operation =
+      input.action === 'COMPLETE'
+        ? DeliveryCommandOperation.COMPLETE
+        : input.action === 'PARTIAL'
+          ? DeliveryCommandOperation.PARTIAL
+          : DeliveryCommandOperation.FAIL;
+    const action =
+      input.action === 'COMPLETE'
+        ? DeliveryEventAction.COMPLETE
+        : input.action === 'PARTIAL'
+          ? DeliveryEventAction.PARTIAL
+          : DeliveryEventAction.FAIL;
+    const requestHash = hash(operation, { farmId, runId, stopId, input });
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          await this.authorize(
+            tx,
+            context,
+            farmId,
+            Permission.DELIVERY_EXECUTE,
+          );
+          await this.lockCommand(tx, context, key);
+          const replay = await this.replay(
+            tx,
+            context,
+            farmId,
+            key,
+            requestHash,
+            operation,
+            stopId,
+          );
+          if (replay) return project(replay.run);
+          await tx.$queryRaw(
+            Prisma.sql`SELECT id FROM delivery_runs WHERE "organizationId" = ${context.organizationId}::uuid AND "farmId" = ${farmId}::uuid AND id = ${runId}::uuid FOR UPDATE`,
+          );
+          const run = await tx.deliveryRun.findFirst({
+            where: {
+              id: runId,
+              organizationId: context.organizationId,
+              farmId,
+            },
+            include: includeRun,
+          });
+          if (!run) throw missing();
+          this.assertExecutionAccess(context, run);
+          if (run.version !== input.expectedVersion)
+            throw fail(
+              'DELIVERY_VERSION_CONFLICT',
+              'Delivery run changed; reload and retry',
+            );
+          const stop = run.stops.find((item) => item.id === stopId);
+          if (!stop) throw missing();
+          if (
+            stop.status !== DeliveryStatus.READY &&
+            stop.status !== DeliveryStatus.IN_TRANSIT
+          )
+            throw fail(
+              'DELIVERY_STATE_CONFLICT',
+              'Only ready or in-transit stops can record an outcome',
+            );
+          if (
+            input.action === 'PARTIAL' &&
+            stop.status !== DeliveryStatus.IN_TRANSIT
+          )
+            throw fail(
+              'DELIVERY_STATE_CONFLICT',
+              'Partial delivery requires a dispatched run',
+            );
+
+          const order = await tx.order.findFirst({
+            where: { id: stop.orderId, organizationId: context.organizationId },
+            include: { lines: true },
+          });
+          if (!order || order.commercialState !== 'CONFIRMED')
+            throw fail(
+              'ORDER_STATE_CONFLICT',
+              'Order is unavailable for delivery',
+            );
+          await tx.$queryRaw(
+            Prisma.sql`SELECT id FROM orders WHERE "organizationId" = ${context.organizationId}::uuid AND id = ${stop.orderId}::uuid FOR UPDATE`,
+          );
+          const orderLines = order.lines;
+          const remainingByLine = new Map(
+            stop.lines.map((line) => [
+              line.orderLineId,
+              line.plannedQuantity.minus(line.deliveredQuantity),
+            ]),
+          );
+          const deliveredByLine = new Map<string, Prisma.Decimal>();
+          const allocations: PostFulfilmentInput['allocations'] = [];
+          if (input.action !== 'FAIL') {
+            for (const delivered of input.deliveredLines) {
+              const line = orderLines.find(
+                (item) => item.id === delivered.orderLineId && !item.isRemoved,
+              );
+              const plan = stop.lines.find(
+                (item) => item.orderLineId === delivered.orderLineId,
+              );
+              if (!line || !plan || line.unit !== delivered.unit)
+                throw fail(
+                  'DELIVERY_ORDER_LINE_UNAVAILABLE',
+                  'Delivered order line is unavailable',
+                );
+              const quantity = new Decimal(delivered.quantity);
+              const groupKey = line.id;
+              const total = (
+                deliveredByLine.get(groupKey) ?? new Decimal(0)
+              ).plus(quantity);
+              if (total.gt(remainingByLine.get(line.id) ?? new Decimal(0)))
+                throw fail(
+                  'DELIVERY_QUANTITY_INVALID',
+                  'Delivered quantity exceeds the remaining scheduled quantity',
+                  400,
+                );
+              deliveredByLine.set(groupKey, total);
+              if (line.kind === 'PRODUCE') {
+                if (delivered.flockId || !line.inventoryItemId)
+                  throw fail(
+                    'DELIVERY_SOURCE_INVALID',
+                    'Produce delivery source is unavailable',
+                    400,
+                  );
+                allocations.push({
+                  kind: 'PRODUCE',
+                  orderLineId: line.id,
+                  inventoryItemId: line.inventoryItemId,
+                  quantity: delivered.quantity,
+                });
+              } else {
+                if (!delivered.flockId)
+                  throw fail(
+                    'DELIVERY_SOURCE_REQUIRED',
+                    'Select an eligible flock for each poultry allocation',
+                    400,
+                  );
+                allocations.push({
+                  kind: 'POULTRY',
+                  orderLineId: line.id,
+                  flockId: canonicalId(delivered.flockId),
+                  quantity: delivered.quantity,
+                });
+              }
+            }
+            for (const [lineId, quantity] of deliveredByLine) {
+              if (quantity.lessThanOrEqualTo(0) || !remainingByLine.has(lineId))
+                throw fail(
+                  'DELIVERY_QUANTITY_INVALID',
+                  'Delivered quantity must be positive',
+                  400,
+                );
+            }
+            if (input.action === 'COMPLETE') {
+              for (const [lineId, remaining] of remainingByLine) {
+                if (
+                  !remaining.isZero() &&
+                  !deliveredByLine.get(lineId)?.eq(remaining)
+                )
+                  throw fail(
+                    'DELIVERY_QUANTITY_INVALID',
+                    'Completion must account for every remaining scheduled quantity',
+                    400,
+                  );
+              }
+            } else if (
+              [...remainingByLine].every(([lineId, remaining]) =>
+                deliveredByLine.get(lineId)?.eq(remaining),
+              )
+            ) {
+              throw fail(
+                'DELIVERY_STATE_CONFLICT',
+                'Use COMPLETE when all scheduled quantities were received',
+              );
+            }
+            for (const [lineId, quantity] of deliveredByLine) {
+              if (quantity.greaterThan(0)) {
+                const stopLine = stop.lines.find(
+                  (line) => line.orderLineId === lineId,
+                )!;
+                await tx.deliveryStopLine.update({
+                  where: { id: stopLine.id },
+                  data: {
+                    deliveredQuantity:
+                      stopLine.deliveredQuantity.plus(quantity),
+                  },
+                });
+              }
+            }
+            const fulfilmentInput: PostFulfilmentInput = {
+              expectedOrderVersion: order.version,
+              occurredAt: new Date().toISOString(),
+              note: `Delivery handover ${run.id}/${stop.id}`,
+              reference: `delivery:${run.id}:${stop.id}`,
+              allocations,
+            };
+            const m5 = await this.fulfilments.postInTransaction(
+              tx,
+              context,
+              farmId,
+              stop.orderId,
+              this.fulfilmentKey(key),
+              fulfilmentInput,
+            );
+            const fulfilment = m5.receipt.fulfilment;
+            for (const fulfilmentLine of fulfilment.lines) {
+              const stopLine = stop.lines.find(
+                (line) => line.orderLineId === fulfilmentLine.orderLineId,
+              );
+              if (!stopLine)
+                throw fail(
+                  'DELIVERY_REFERENCE_INVALID',
+                  'Handover does not match this scheduled stop',
+                );
+              await tx.deliveryFulfilmentReference.create({
+                data: {
+                  organizationId: context.organizationId,
+                  farmId,
+                  deliveryRunId: run.id,
+                  deliveryStopId: stop.id,
+                  deliveryStopLineId: stopLine.id,
+                  orderId: stop.orderId,
+                  orderLineId: fulfilmentLine.orderLineId,
+                  fulfilmentId: fulfilment.id,
+                  fulfilmentLineId: fulfilmentLine.id,
+                  quantity: new Decimal(fulfilmentLine.quantity),
+                },
+              });
+            }
+          }
+
+          const stopStatus =
+            input.action === 'COMPLETE'
+              ? DeliveryStatus.COMPLETED
+              : input.action === 'PARTIAL'
+                ? DeliveryStatus.PARTIALLY_COMPLETED
+                : DeliveryStatus.FAILED;
+          await tx.deliveryStop.update({
+            where: { id: stop.id },
+            data: { status: stopStatus },
+          });
+          const nextStops = run.stops.map((item) =>
+            item.id === stop.id ? { ...item, status: stopStatus } : item,
+          );
+          const terminalStatuses: DeliveryStatus[] = [
+            DeliveryStatus.COMPLETED,
+            DeliveryStatus.PARTIALLY_COMPLETED,
+            DeliveryStatus.FAILED,
+            DeliveryStatus.CANCELLED,
+          ];
+          const allTerminal = nextStops.every((item) =>
+            terminalStatuses.includes(item.status),
+          );
+          const hasHandover = nextStops.some(
+            (item) =>
+              item.status === DeliveryStatus.COMPLETED ||
+              item.status === DeliveryStatus.PARTIALLY_COMPLETED,
+          );
+          const runStatus = allTerminal
+            ? hasHandover
+              ? nextStops.every(
+                  (item) => item.status === DeliveryStatus.COMPLETED,
+                )
+                ? DeliveryStatus.COMPLETED
+                : DeliveryStatus.PARTIALLY_COMPLETED
+              : DeliveryStatus.FAILED
+            : run.status;
+          const nextVersion = run.version + 1;
+          const changed = await tx.deliveryRun.updateMany({
+            where: {
+              id: run.id,
+              organizationId: context.organizationId,
+              farmId,
+              version: input.expectedVersion,
+            },
+            data: { status: runStatus, version: nextVersion },
+          });
+          if (changed.count !== 1)
+            throw fail(
+              'DELIVERY_VERSION_CONFLICT',
+              'Delivery run changed; reload and retry',
+            );
+          const reason =
+            input.action === 'PARTIAL' || input.action === 'FAIL'
+              ? input.reason
+              : null;
+          const afterStop = {
+            scheduledTime: stop.scheduledTime,
+            deliveredLines: [...deliveredByLine].map(
+              ([orderLineId, quantity]) => ({
+                orderLineId,
+                quantity: quantity.toString(),
+              }),
+            ),
+          };
+          await tx.deliveryEvent.create({
+            data: {
+              organizationId: context.organizationId,
+              farmId,
+              deliveryRunId: run.id,
+              deliveryStopId: stop.id,
+              runVersion: nextVersion,
+              commandKey: key,
+              action,
+              fromStatus: stop.status,
+              toStatus: stopStatus,
+              actorUserId: context.userId,
+              actorMembershipId: context.membershipId,
+              reason,
+              beforeState: {
+                scheduledTime: stop.scheduledTime,
+                status: stop.status,
+              },
+              afterState: afterStop,
+            },
+          });
+          if (runStatus !== run.status) {
+            const aggregateAction =
+              runStatus === DeliveryStatus.PARTIALLY_COMPLETED
+                ? DeliveryEventAction.PARTIAL
+                : runStatus === DeliveryStatus.FAILED
+                  ? DeliveryEventAction.FAIL
+                  : DeliveryEventAction.COMPLETE;
+            await tx.deliveryEvent.create({
+              data: {
+                organizationId: context.organizationId,
+                farmId,
+                deliveryRunId: run.id,
+                runVersion: nextVersion,
+                commandKey: key,
+                action: aggregateAction,
+                fromStatus: run.status,
+                toStatus: runStatus,
+                actorUserId: context.userId,
+                actorMembershipId: context.membershipId,
+                reason:
+                  aggregateAction === DeliveryEventAction.PARTIAL
+                    ? (reason ??
+                      'Run contains one or more partial or failed stops')
+                    : reason,
+                beforeState: {
+                  scheduledDate: localDate(run.scheduledDate),
+                  assignedDriverUserId: run.assignedDriverUserId,
+                  assignedVehicleId: run.assignedVehicleId,
+                },
+                afterState: {
+                  scheduledDate: localDate(run.scheduledDate),
+                  assignedDriverUserId: run.assignedDriverUserId,
+                  assignedVehicleId: run.assignedVehicleId,
+                },
+              },
+            });
+          }
+          await this.receipt(
+            tx,
+            context,
+            farmId,
+            run.id,
+            operation,
+            key,
+            requestHash,
+            nextVersion,
+            stop.id,
+          );
+          const updated = await tx.deliveryRun.findFirstOrThrow({
+            where: {
+              id: run.id,
+              organizationId: context.organizationId,
+              farmId,
+            },
+            include: includeRun,
+          });
+          return project(updated);
+        },
+        { isolationLevel: 'ReadCommitted' },
+      )
+      .catch((error: unknown) => this.translateConflict(error));
   }
 
   async create(
@@ -674,9 +1166,11 @@ export class DeliveryRunsService {
       data: Prisma.DeliveryRunUncheckedUpdateManyInput;
       reason?: string;
       cancelStops?: boolean;
+      stopTransition?: DeliveryStatus;
     }>,
     expectedVersion: number,
     scheduledDate?: string,
+    requiredPermission: Permission = Permission.DELIVERY_DIRECTORY_MANAGE,
   ) {
     farmId = new ZodValidationPipe(resourceIdSchema)
       .transform(farmId)
@@ -689,12 +1183,7 @@ export class DeliveryRunsService {
     return this.prisma
       .$transaction(
         async (tx) => {
-          await this.authorize(
-            tx,
-            context,
-            farmId,
-            Permission.DELIVERY_DIRECTORY_MANAGE,
-          );
+          await this.authorize(tx, context, farmId, requiredPermission);
           await this.lockCommand(tx, context, key);
           const replay = await this.replay(
             tx,
@@ -739,15 +1228,23 @@ export class DeliveryRunsService {
               'DELIVERY_VERSION_CONFLICT',
               'Delivery run changed; reload and retry',
             );
-          if (mutation.cancelStops) {
-            for (const stop of run.stops.filter(
-              (item) =>
-                item.status === DeliveryStatus.PLANNED ||
-                item.status === DeliveryStatus.READY,
+          if (mutation.cancelStops || mutation.stopTransition) {
+            const fromStatuses = mutation.cancelStops
+              ? [DeliveryStatus.PLANNED, DeliveryStatus.READY]
+              : [
+                  mutation.stopTransition === DeliveryStatus.READY
+                    ? DeliveryStatus.PLANNED
+                    : DeliveryStatus.READY,
+                ];
+            for (const stop of run.stops.filter((item) =>
+              fromStatuses.some((status) => status === item.status),
             )) {
+              const toStatus = mutation.cancelStops
+                ? DeliveryStatus.CANCELLED
+                : mutation.stopTransition!;
               await tx.deliveryStop.update({
                 where: { id: stop.id },
-                data: { status: DeliveryStatus.CANCELLED },
+                data: { status: toStatus },
               });
               await tx.deliveryEvent.create({
                 data: {
@@ -757,12 +1254,12 @@ export class DeliveryRunsService {
                   deliveryStopId: stop.id,
                   runVersion: nextVersion,
                   commandKey: key,
-                  action: DeliveryEventAction.CANCEL,
+                  action: mutation.action,
                   fromStatus: stop.status,
-                  toStatus: DeliveryStatus.CANCELLED,
+                  toStatus,
                   actorUserId: context.userId,
                   actorMembershipId: context.membershipId,
-                  reason: mutation.reason,
+                  reason: mutation.reason ?? null,
                   beforeState: { scheduledTime: stop.scheduledTime },
                   afterState: { scheduledTime: stop.scheduledTime },
                 },
@@ -875,6 +1372,28 @@ export class DeliveryRunsService {
     if (!farm) throw forbidden();
   }
 
+  private assertExecutionAccess(context: OrganizationContext, run: RunRecord) {
+    if (
+      !this.authorization.hasPermission(
+        context.role,
+        Permission.DELIVERY_EXECUTE_ANY,
+      ) &&
+      run.assignedDriverUserId !== context.userId
+    )
+      throw forbidden();
+  }
+
+  private fulfilmentKey(key: string) {
+    const bytes = createHash('sha256')
+      .update(`m8-delivery-fulfilment:v1:${key}`)
+      .digest()
+      .subarray(0, 16);
+    bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = bytes.toString('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
   private lockCommand(
     tx: Prisma.TransactionClient,
     context: OrganizationContext,
@@ -892,6 +1411,7 @@ export class DeliveryRunsService {
     key: string,
     requestHash: string,
     operation: DeliveryCommandOperation,
+    stopId?: string,
   ) {
     const receipt = await tx.deliveryCommandReceipt.findFirst({
       where: { organizationId: context.organizationId, key },
@@ -901,6 +1421,7 @@ export class DeliveryRunsService {
       receipt.actorUserId !== context.userId ||
       receipt.farmId !== farmId ||
       receipt.operation !== operation ||
+      (stopId !== undefined && receipt.deliveryStopId !== stopId) ||
       receipt.requestHash !== requestHash ||
       receipt.hashVersion !== 1
     )
@@ -930,12 +1451,14 @@ export class DeliveryRunsService {
     key: string,
     requestHash: string,
     runVersion: number,
+    stopId?: string,
   ) {
     return tx.deliveryCommandReceipt.create({
       data: {
         organizationId: context.organizationId,
         farmId,
         deliveryRunId: runId,
+        ...(stopId ? { deliveryStopId: stopId } : {}),
         operation,
         key,
         requestHash,

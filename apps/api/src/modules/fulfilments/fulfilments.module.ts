@@ -10,5 +10,6 @@ import { FulfilmentsService } from './fulfilments.service.js';
   imports: [AuthModule, AuthorizationModule, InventoryModule],
   controllers: [FulfilmentsController],
   providers: [FulfilmentsService, FulfilmentActivationService],
+  exports: [FulfilmentsService],
 })
 export class FulfilmentsModule {}

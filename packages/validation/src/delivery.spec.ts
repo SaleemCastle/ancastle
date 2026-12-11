@@ -7,6 +7,8 @@ import {
     deliveryRunQuerySchema,
     deliveryRunSchema,
     deliveryTransitionSchema,
+    deliveryOutcomeSchema,
+    deliveryRunStateSchema,
     deliveryCancelSchema,
     deliveryExpectedVersionQuerySchema,
     rescheduleDeliveryRunSchema,
@@ -90,6 +92,45 @@ describe('delivery contracts', () => {
 
         expect(result.stops[0]?.lines[0]?.quantity).toBe('2.5');
         expect(result.stops[1]?.deliveryAddress).toBeNull();
+    });
+
+    it('validates exact delivery outcome lines and state commands', () => {
+        expect(deliveryRunStateSchema.parse({ action: 'DISPATCH', expectedVersion: 2 })).toEqual({
+            action: 'DISPATCH',
+            expectedVersion: 2,
+        });
+        expect(
+            deliveryOutcomeSchema.safeParse({
+                action: 'PARTIAL',
+                expectedVersion: 2,
+                reason: 'Customer accepted the available quantity',
+                deliveredLines: [{ orderLineId: lineId, quantity: '1.125', unit: 'KG' }],
+            }).success,
+        ).toBe(true);
+        expect(
+            deliveryOutcomeSchema.safeParse({
+                action: 'FAIL',
+                expectedVersion: 2,
+                reason: 'Customer unavailable',
+                extra: true,
+            }).success,
+        ).toBe(false);
+        expect(
+            deliveryOutcomeSchema.safeParse({
+                action: 'COMPLETE',
+                expectedVersion: 2,
+                deliveredLines: [{ orderLineId: lineId, quantity: '1.1234', unit: 'KG' }],
+            }).success,
+        ).toBe(false);
+        expect(
+            deliveryTransitionSchema.safeParse({
+                action: 'COMPLETE',
+                expectedVersion: 2,
+                deliveredLines: [
+                    { orderLineId: lineId, quantity: '1', unit: 'KG', flockId: farmId },
+                ],
+            }).success,
+        ).toBe(true);
     });
 
     it('rejects client-authoritative ownership and unknown contract fields', () => {

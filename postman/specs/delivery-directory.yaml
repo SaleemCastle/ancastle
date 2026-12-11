@@ -118,6 +118,96 @@ paths:
                 '401': { $ref: '#/components/responses/Unauthorized' }
                 '403': { $ref: '#/components/responses/Forbidden' }
                 '404': { $ref: '#/components/responses/NotFound' }
+    /organizations/{organizationId}/farms/{farmId}/delivery-runs/{runId}/ready:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/FarmId'
+            - name: runId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        post:
+            operationId: markDeliveryRunReady
+            summary: Mark an assigned planned run ready
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/RunState' }
+            responses:
+                '200':
+                    description: Ready run; no inventory has been depleted.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/RunResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/farms/{farmId}/delivery-runs/{runId}/dispatch:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/FarmId'
+            - name: runId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        post:
+            operationId: dispatchDeliveryRun
+            summary: Dispatch a ready run without posting fulfilment
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/RunState' }
+            responses:
+                '200':
+                    description: In-transit run; no inventory has been depleted.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/RunResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '409': { $ref: '#/components/responses/Conflict' }
+    /organizations/{organizationId}/farms/{farmId}/delivery-runs/{runId}/stops/{stopId}/outcome:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/FarmId'
+            - name: runId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+            - name: stopId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        post:
+            operationId: recordDeliveryStopOutcome
+            summary: Record exact customer handover quantities or a failed attempt
+            description: Successful quantities are atomically posted through M5 fulfilment. No invoice/payment is created and failures do not deplete stock. Returns use the M6 return workflow.
+            parameters:
+                - $ref: '#/components/parameters/IdempotencyKey'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/DeliveryOutcome' }
+            responses:
+                '200':
+                    description: Updated run with immutable outcome history.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/RunResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
     /organizations/{organizationId}/farms/{farmId}/delivery-runs/{runId}/assignment:
         parameters:
             - $ref: '#/components/parameters/OrganizationId'
@@ -486,6 +576,60 @@ components:
             properties:
                 scheduledDate: { type: string, format: date }
                 expectedVersion: { type: integer, minimum: 1 }
+        RunState:
+            type: object
+            additionalProperties: false
+            required: [action, expectedVersion]
+            properties:
+                action: { type: string, enum: [READY, DISPATCH] }
+                expectedVersion: { type: integer, minimum: 1 }
+        OutcomeLine:
+            allOf:
+                - $ref: '#/components/schemas/QuantityLine'
+                - type: object
+                  properties:
+                      flockId:
+                          {
+                              type: string,
+                              format: uuid,
+                              description: Required for poultry allocations; omitted for produce.,
+                          }
+        DeliveryOutcome:
+            oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, expectedVersion, deliveredLines]
+                  properties:
+                      action: { type: string, const: COMPLETE }
+                      expectedVersion: { type: integer, minimum: 1 }
+                      deliveredLines:
+                          {
+                              type: array,
+                              minItems: 1,
+                              maxItems: 100,
+                              items: { $ref: '#/components/schemas/OutcomeLine' },
+                          }
+                - type: object
+                  additionalProperties: false
+                  required: [action, expectedVersion, deliveredLines, reason]
+                  properties:
+                      action: { type: string, const: PARTIAL }
+                      expectedVersion: { type: integer, minimum: 1 }
+                      deliveredLines:
+                          {
+                              type: array,
+                              minItems: 1,
+                              maxItems: 100,
+                              items: { $ref: '#/components/schemas/OutcomeLine' },
+                          }
+                      reason: { type: string, minLength: 1, maxLength: 500 }
+                - type: object
+                  additionalProperties: false
+                  required: [action, expectedVersion, reason]
+                  properties:
+                      action: { type: string, const: FAIL }
+                      expectedVersion: { type: integer, minimum: 1 }
+                      reason: { type: string, minLength: 1, maxLength: 500 }
         RunLine:
             allOf:
                 - $ref: '#/components/schemas/QuantityLine'

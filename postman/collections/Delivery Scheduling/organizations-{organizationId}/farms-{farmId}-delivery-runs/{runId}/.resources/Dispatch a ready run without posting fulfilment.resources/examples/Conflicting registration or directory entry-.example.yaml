@@ -1,0 +1,50 @@
+$kind: http-example
+name: Conflicting registration or directory entry.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/dispatch'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Idempotency-Key
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "action": "READY",
+              "expectedVersion": 745
+            }
+response:
+    statusCode: 409
+    statusText: Conflict
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 5000

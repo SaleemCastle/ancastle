@@ -44,6 +44,11 @@ export interface DeliveryQuantityLineInput {
     unit: InventoryUnit;
 }
 
+/** Poultry outcomes may split one order line across farm-eligible flocks. */
+export interface DeliveryOutcomeLineInput extends DeliveryQuantityLineInput {
+    flockId?: string;
+}
+
 export interface DeliveryStopInput {
     orderId: string;
     method: DeliveryMethod;
@@ -77,15 +82,30 @@ export type DeliveryTransitionInput =
     | {
           action: 'COMPLETE';
           expectedVersion: number;
-          deliveredLines: DeliveryQuantityLineInput[];
+          deliveredLines: DeliveryOutcomeLineInput[];
       }
     | {
           action: 'PARTIAL';
           expectedVersion: number;
-          deliveredLines: DeliveryQuantityLineInput[];
+          deliveredLines: DeliveryOutcomeLineInput[];
           reason: string;
       }
     | { action: 'FAIL' | 'CANCEL'; expectedVersion: number; reason: string };
+
+export type DeliveryOutcomeInput =
+    | { action: 'COMPLETE'; expectedVersion: number; deliveredLines: DeliveryOutcomeLineInput[] }
+    | {
+          action: 'PARTIAL';
+          expectedVersion: number;
+          deliveredLines: DeliveryOutcomeLineInput[];
+          reason: string;
+      }
+    | { action: 'FAIL'; expectedVersion: number; reason: string };
+
+export type DeliveryRunStateInput = {
+    action: 'READY' | 'DISPATCH';
+    expectedVersion: number;
+};
 
 export interface DeliveryRunQuery {
     page: number;

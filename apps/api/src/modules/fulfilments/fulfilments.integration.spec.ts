@@ -793,6 +793,119 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
     ).toBe(0);
   }, 20_000);
 
+  it('executes an assigned delivery through one atomic M5 handover', async () => {
+    const confirmed = await order('PRODUCE', '10');
+    const line = confirmed.lines.find((item) => item.kind === 'PRODUCE')!;
+    await prisma.deliveryDriver.create({
+      data: { organizationId: context.organizationId, userId: staff.userId },
+    });
+    const basePath = `${route()}/delivery-runs`;
+    const created = await api()
+      .post(basePath)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        farmId,
+        scheduledDate: '2026-12-20',
+        stops: [
+          {
+            orderId: confirmed.id,
+            method: 'DELIVERY',
+            scheduledTime: '09:30',
+            deliveryAddress: '1 Market Road',
+            deliveryInstructions: null,
+            lines: [{ orderLineId: line.id, quantity: '4.125', unit: 'KG' }],
+          },
+        ],
+      })
+      .expect(201);
+    const runId = created.body.data.id as string;
+    const stopId = created.body.data.stops[0].id as string;
+    const runPath = `${basePath}/${runId}`;
+    await api()
+      .put(`${runPath}/assignment`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ driverId: staff.userId, vehicleId: null, expectedVersion: 1 })
+      .expect(200);
+    await api()
+      .post(`${runPath}/ready`)
+      .set('Authorization', bearer(managerToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ action: 'READY', expectedVersion: 2 })
+      .expect(200);
+    await api()
+      .post(`${runPath}/dispatch`)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ action: 'DISPATCH', expectedVersion: 3 })
+      .expect(200);
+    const outcomeKey = randomUUID();
+    const outcomePath = `${runPath}/stops/${stopId}/outcome`;
+    const outcomePayload = {
+      action: 'COMPLETE',
+      expectedVersion: 4,
+      deliveredLines: [{ orderLineId: line.id, quantity: '4.125', unit: 'KG' }],
+    };
+    const handedOver = await api()
+      .post(outcomePath)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', outcomeKey)
+      .send(outcomePayload)
+      .expect(200);
+    expect(handedOver.body.data).toMatchObject({
+      status: 'COMPLETED',
+      version: 5,
+      stops: [{ status: 'COMPLETED', lines: [{ deliveredQuantity: '4.125' }] }],
+    });
+    const replay = await api()
+      .post(outcomePath)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', outcomeKey)
+      .send(outcomePayload)
+      .expect(200);
+    expect(replay.body.data.id).toBe(runId);
+    expect(
+      await prisma.fulfilment.count({
+        where: {
+          organizationId: context.organizationId,
+          orderId: confirmed.id,
+        },
+      }),
+    ).toBe(1);
+    const fulfilledQuantity = await prisma.fulfilmentLine.aggregate({
+      where: {
+        organizationId: context.organizationId,
+        orderId: confirmed.id,
+      },
+      _sum: { quantity: true },
+    });
+    expect(fulfilledQuantity._sum.quantity?.toString()).toBe('4.125');
+    expect(
+      await prisma.deliveryFulfilmentReference.count({
+        where: { organizationId: context.organizationId, deliveryRunId: runId },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.invoice.count({
+        where: {
+          organizationId: context.organizationId,
+          orderId: confirmed.id,
+        },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.payment.count({
+        where: { organizationId: context.organizationId },
+      }),
+    ).toBe(0);
+    const [reservation] = await prisma.$queryRaw<
+      Array<{ reserved: Prisma.Decimal }>
+    >`
+      SELECT delivery_active_reservations(${context.organizationId}::uuid, ${line.id}::uuid) AS reserved`;
+    expect(reservation!.reserved.toString()).toBe('0');
+  }, 20_000);
+
   it('fulfils one order at two farms and redacts all sources from commercial reads', async () => {
     const o = await order('MIXED');
     const sharedKey = randomUUID();

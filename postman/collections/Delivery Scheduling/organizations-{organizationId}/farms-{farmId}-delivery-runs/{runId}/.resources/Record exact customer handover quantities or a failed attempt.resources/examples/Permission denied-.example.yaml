@@ -1,0 +1,62 @@
+$kind: http-example
+name: Permission denied.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/stops/:stopId/outcome'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Idempotency-Key
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+        - key: stopId
+          value: 1621be09-8c5d-f376-b0dc-53a8e3787480
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "action": "string",
+              "expectedVersion": 5722,
+              "deliveredLines": [
+                {
+                  "orderLineId": "492669da-1546-e1bb-6197-d58f05d62445",
+                  "quantity": "85730904698385",
+                  "unit": "G",
+                  "flockId": "2e7dbb8e-0108-a52f-6f47-71597be0aa7e"
+                }
+              ]
+            }
+response:
+    statusCode: 403
+    statusText: Forbidden
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 4000
