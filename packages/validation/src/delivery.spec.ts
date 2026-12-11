@@ -7,6 +7,9 @@ import {
     deliveryRunQuerySchema,
     deliveryRunSchema,
     deliveryTransitionSchema,
+    deliveryCancelSchema,
+    deliveryExpectedVersionQuerySchema,
+    rescheduleDeliveryRunSchema,
     createDeliveryDriverSchema,
     updateDeliveryDriverSchema,
     deliveryDriverQuerySchema,
@@ -234,6 +237,37 @@ describe('delivery contracts', () => {
         ).toBe(false);
         expect(
             deliveryTransitionSchema.safeParse({ action: 'FAIL', expectedVersion: 1 }).success,
+        ).toBe(false);
+    });
+
+    it('requires a positive version for rescheduling, unassignment, and cancellation', () => {
+        expect(
+            rescheduleDeliveryRunSchema.safeParse({
+                scheduledDate: '2026-12-08',
+                expectedVersion: 1,
+            }).success,
+        ).toBe(true);
+        expect(
+            rescheduleDeliveryRunSchema.safeParse({
+                scheduledDate: '2026-12-08',
+                expectedVersion: 0,
+            }).success,
+        ).toBe(false);
+        expect(deliveryExpectedVersionQuerySchema.safeParse({ expectedVersion: '4' }).success).toBe(
+            true,
+        );
+        expect(
+            deliveryExpectedVersionQuerySchema.safeParse({ expectedVersion: 'bad' }).success,
+        ).toBe(false);
+        expect(
+            deliveryCancelSchema.safeParse({
+                action: 'CANCEL',
+                expectedVersion: 2,
+                reason: 'Customer request',
+            }).success,
+        ).toBe(true);
+        expect(
+            deliveryCancelSchema.safeParse({ action: 'CANCEL', expectedVersion: 2 }).success,
         ).toBe(false);
     });
 

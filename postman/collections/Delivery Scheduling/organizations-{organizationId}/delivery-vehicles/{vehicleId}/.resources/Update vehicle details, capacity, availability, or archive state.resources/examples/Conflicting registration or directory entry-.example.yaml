@@ -1,0 +1,49 @@
+$kind: http-example
+name: Conflicting registration or directory entry.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-vehicles/:vehicleId'
+    method: PATCH
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: vehicleId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "registrationCode": "string",
+              "make": "string",
+              "model": "string",
+              "capacity": {
+                "quantity": "7867155886465.56",
+                "unit": "KG"
+              },
+              "isActive": true,
+              "isAvailable": true
+            }
+response:
+    statusCode: 409
+    statusText: Conflict
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 6000

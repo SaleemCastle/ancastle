@@ -1,0 +1,22 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId'
+method: GET
+headers:
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: runId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/Get a scheduled run.resources/examples
+order: 1000

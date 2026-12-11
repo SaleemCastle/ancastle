@@ -1,0 +1,39 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/events?page=1&pageSize=20'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    page: '1'
+    pageSize: '20'
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: runId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+settings: {}
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test("returns paginated delivery run history", function () {
+            pm.response.to.have.status(200);
+            const body = pm.response.json();
+            pm.expect(body.data).to.be.an("array");
+            pm.expect(body.meta).to.include.keys("page", "pageSize", "totalItems", "totalPages");
+            if (body.data.length > 0) {
+              pm.expect(body.data[0]).to.include.keys("id", "runId", "action", "actorUserId", "createdAt");
+              pm.expect(body.data[0]).not.to.have.property("commandHash");
+            }
+          });
+examples: ./.resources/List immutable delivery run history.resources/examples
+order: 2000

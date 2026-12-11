@@ -1,0 +1,26 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/delivery-drivers/:userId'
+method: PATCH
+headers:
+    Content-Type: application/json
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: userId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "isActive": true,
+          "isAvailable": false
+        }
+settings: {}
+examples: ./.resources/Set driver availability or archive state.resources/examples
+order: 2000

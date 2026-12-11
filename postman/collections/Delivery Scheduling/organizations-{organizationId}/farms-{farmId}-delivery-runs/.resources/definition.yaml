@@ -1,0 +1,3 @@
+$kind: collection
+name: farms/{farmId}/delivery-runs
+order: 1000

@@ -1,0 +1,71 @@
+$kind: http-example
+name: Paginated history for the verified farm run.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/events?page=1&pageSize=20'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": [
+                {
+                  "id": "75a87e2f-8865-3bfe-85d0-be48e31165a5",
+                  "runId": "a24683cd-60d0-6c27-9863-ade638bbd41e",
+                  "stopId": "1ae37022-f055-472d-b3cf-7673bb568dc3",
+                  "action": "PARTIAL",
+                  "fromStatus": "string",
+                  "toStatus": "string",
+                  "actorUserId": "a333e94f-c1e6-7945-064f-565fc91c3de7",
+                  "reason": "string",
+                  "createdAt": "1973-02-22T06:12:40.614Z"
+                },
+                {
+                  "id": "0a374330-4529-0acf-7397-85011edaf57f",
+                  "runId": "d8d50c26-3c80-83ce-1449-cc6ed078a8a0",
+                  "stopId": "11b962a0-e60f-d71b-954c-304a5631da42",
+                  "action": "READY",
+                  "fromStatus": "string",
+                  "toStatus": "string",
+                  "actorUserId": "056343a8-f2e0-6c9f-b3a1-dc6707fef057",
+                  "reason": "string",
+                  "createdAt": "2024-01-09T18:07:45.811Z"
+                }
+              ],
+              "meta": {
+                "page": 9232,
+                "pageSize": 2815,
+                "totalItems": 7076,
+                "totalPages": 7394
+              }
+            }
+order: 1000

@@ -1,0 +1,50 @@
+$kind: http-example
+name: Permission denied.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/reschedule'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Idempotency-Key
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+        - key: runId
+          value: 11b45fbd-4fc5-4059-f0bb-d11b61f7d86d
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "scheduledDate": "1972-02-09",
+              "expectedVersion": 7709
+            }
+response:
+    statusCode: 403
+    statusText: Forbidden
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "error": {
+                "code": "string",
+                "message": "string"
+              }
+            }
+order: 4000

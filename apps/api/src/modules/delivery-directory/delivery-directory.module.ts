@@ -6,10 +6,16 @@ import {
   DeliveryVehiclesController,
 } from './delivery-directory.controller.js';
 import { DeliveryDirectoryService } from './delivery-directory.service.js';
+import { DeliveryRunsController } from './delivery-runs.controller.js';
+import { DeliveryRunsService } from './delivery-runs.service.js';
 
 @Module({
   imports: [AuthModule, AuthorizationModule],
-  controllers: [DeliveryDriversController, DeliveryVehiclesController],
-  providers: [DeliveryDirectoryService],
+  controllers: [
+    DeliveryDriversController,
+    DeliveryVehiclesController,
+    DeliveryRunsController,
+  ],
+  providers: [DeliveryDirectoryService, DeliveryRunsService],
 })
 export class DeliveryDirectoryModule {}

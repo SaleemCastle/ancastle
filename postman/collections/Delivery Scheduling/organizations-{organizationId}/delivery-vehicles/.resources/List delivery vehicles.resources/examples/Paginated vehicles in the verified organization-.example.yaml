@@ -1,0 +1,72 @@
+$kind: http-example
+name: Paginated vehicles in the verified organization.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/delivery-vehicles?page=1&pageSize=20&search=string&isActive=true&isAvailable=true'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+        search: string
+        isActive: 'true'
+        isAvailable: 'true'
+    pathVariables:
+        - key: organizationId
+          value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": [
+                {
+                  "id": "621af7d4-c0d4-3b58-cc69-f657e53e712c",
+                  "registrationCode": "string",
+                  "make": "string",
+                  "model": "string",
+                  "capacity": {
+                    "quantity": "3644946977951",
+                    "unit": "G"
+                  },
+                  "isAvailable": true,
+                  "isActive": false,
+                  "createdAt": "1962-09-19T23:45:56.058Z",
+                  "updatedAt": "1971-08-04T12:19:32.285Z"
+                },
+                {
+                  "id": "5dfde0ce-cb60-3e42-4f20-2cf0256cbfb0",
+                  "registrationCode": "string",
+                  "make": "string",
+                  "model": "string",
+                  "capacity": {
+                    "quantity": "36",
+                    "unit": "KG"
+                  },
+                  "isAvailable": true,
+                  "isActive": false,
+                  "createdAt": "1947-08-22T05:27:05.579Z",
+                  "updatedAt": "1973-03-06T19:28:57.586Z"
+                }
+              ],
+              "meta": {
+                "page": 8623,
+                "pageSize": 7818,
+                "totalItems": 8749,
+                "totalPages": 6761
+              }
+            }
+order: 1000

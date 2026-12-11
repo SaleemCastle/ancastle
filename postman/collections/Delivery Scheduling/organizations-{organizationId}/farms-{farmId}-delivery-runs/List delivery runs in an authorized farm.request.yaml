@@ -1,0 +1,26 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs?page=1&pageSize=20&status=PARTIALLY_COMPLETED&method=PICKUP&driverId=dfa5f7b3-e080-4aab-85b7-14c249ddeda2&scheduledDateFrom=1966-12-27&scheduledDateTo=1966-12-27'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    page: '1'
+    pageSize: '20'
+    status: PARTIALLY_COMPLETED
+    method: PICKUP
+    driverId: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+    scheduledDateFrom: 1966-12-27
+    scheduledDateTo: 1966-12-27
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/List delivery runs in an authorized farm.resources/examples
+order: 1000

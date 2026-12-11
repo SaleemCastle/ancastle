@@ -2,3 +2,5 @@ workflows:
     syncSpecToCollection:
         - spec: ../postman/specs/expense-categories.yaml
           collection: ../postman/collections/Expense Categories
+        - spec: ../postman/specs/delivery-directory.yaml
+          collection: ../postman/collections/Delivery Scheduling

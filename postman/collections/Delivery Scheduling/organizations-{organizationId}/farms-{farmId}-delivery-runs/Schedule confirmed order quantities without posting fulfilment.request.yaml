@@ -1,0 +1,48 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs'
+method: POST
+headers:
+    - key: Idempotency-Key
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+pathVariables:
+    - key: organizationId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+    - key: farmId
+      value: dfa5f7b3-e080-4aab-85b7-14c249ddeda2
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "farmId": "b3eace45-3447-bf63-6ecc-cfe05347860e",
+          "scheduledDate": "1970-09-21",
+          "stops": [
+            {
+              "orderId": "7d169200-d07b-e2a5-ab12-82fa095798f9",
+              "method": "DELIVERY",
+              "scheduledTime": "09:36",
+              "deliveryAddress": "string",
+              "deliveryInstructions": "string",
+              "lines": [
+                {
+                  "orderLineId": "74118276-5d2f-fc28-7985-2f6a37e23b2e",
+                  "quantity": "3919576.9",
+                  "unit": "KG"
+                }
+              ]
+            }
+          ]
+        }
+settings: {}
+examples: ./.resources/Schedule confirmed order quantities without posting fulfilment.resources/examples
+order: 2000

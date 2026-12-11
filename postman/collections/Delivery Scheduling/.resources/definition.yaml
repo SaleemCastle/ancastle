@@ -1,0 +1,11 @@
+$kind: collection
+description: Organization-scoped driver and vehicle directories with farm-scoped delivery scheduling.
+variables:
+    baseUrl: http://localhost:4000/api
+    bearerToken: ''
+auth:
+    - id: 6773675c-6c98-4e1c-9a98-cec823b0b8ef
+      type: bearer
+      name: bearer auth
+      credentials:
+          token: '{{bearerToken}}'
