@@ -253,6 +253,23 @@ export function ApplicationShell({
                                 Sales orders
                             </Link>
                         )}
+                        {current?.permissions.includes('delivery-directory:read') && (
+                            <Link
+                                prefetch={false}
+                                aria-current={
+                                    activePath.startsWith('/app/delivery-runs') ? 'page' : undefined
+                                }
+                                href={applicationHref(
+                                    '/app/delivery-runs',
+                                    current.organization.id,
+                                    farm?.id,
+                                )}
+                                className={navigationClass('/app/delivery-runs')}
+                            >
+                                <Truck className="size-4" aria-hidden="true" />
+                                Deliveries
+                            </Link>
+                        )}
                         {current?.permissions.includes('invoice:read') && (
                             <Link
                                 prefetch={false}
