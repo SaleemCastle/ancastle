@@ -78,6 +78,16 @@ const messages: Record<string, string> = {
     FULFILMENT_ALREADY_REVERSED:
         'This posting has already been reversed. Refresh the order history.',
     FULFILMENT_REVERSAL_INVALID: 'Only a complete original posting can be reversed.',
+    DELIVERY_QUANTITY_INVALID: 'Enter a positive quantity within the remaining scheduled amount.',
+    DELIVERY_QUANTITY_UNAVAILABLE:
+        'Live stock or flock availability changed. Reload the stop and review the quantities.',
+    DELIVERY_SOURCE_REQUIRED: 'Select an eligible active flock for each poultry line.',
+    DELIVERY_SOURCE_INVALID:
+        'The selected flock is no longer eligible for this product. Reload and choose an active source.',
+    DELIVERY_VERSION_CONFLICT:
+        'This run changed while you were recording the handover. Reload and review the latest stop.',
+    DELIVERY_STATE_CONFLICT:
+        'This stop changed and cannot accept that outcome now. Reload the run to continue.',
     INVOICE_ISSUANCE_DISABLED:
         'Invoice issuance is disabled by this deployment. No invoice was created.',
     INVOICE_TAX_POLICY_PENDING: 'An approved tax policy is required before invoice issuance.',

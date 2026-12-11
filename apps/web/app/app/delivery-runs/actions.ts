@@ -4,6 +4,7 @@ import {
     assignDeliveryRunSchema,
     deliveryCancelSchema,
     createDeliveryRunSchema,
+    deliveryOutcomeSchema,
     deliveryRunResponseSchema,
     orderListResponseSchema,
     orderResponseSchema,
@@ -109,6 +110,7 @@ async function runDeliveryMutation(
     form: FormData,
     required: 'delivery-directory:manage' | 'delivery:execute',
     operation: (organization: string, farm: string, key: string) => Promise<string | undefined>,
+    successMessage = 'Delivery schedule updated.',
 ): Promise<ManagementActionState> {
     try {
         if ((await headers()).get('origin') !== authConfig().origin)
@@ -122,7 +124,7 @@ async function runDeliveryMutation(
         const result = await operation(context.current.organization.id, farm, key);
         revalidatePath('/app/delivery-runs');
         if (result) revalidatePath(`/app/delivery-runs/${result}`);
-        return { success: 'Delivery schedule updated.', resourceId: result };
+        return { success: successMessage, resourceId: result };
     } catch (error) {
         unstable_rethrow(error);
         if (error instanceof AuthenticationRejectedError)
@@ -292,5 +294,57 @@ export async function unassignDeliveryRunAction(_state: ManagementActionState, f
             );
             return runId;
         },
+    );
+}
+
+export async function recordDeliveryOutcomeAction(_state: ManagementActionState, form: FormData) {
+    return runDeliveryMutation(
+        form,
+        'delivery:execute',
+        async (organization, farm, key) => {
+            const runId = resourceIdSchema.parse(form.get('runId'));
+            const stopId = resourceIdSchema.parse(form.get('stopId'));
+            const action = String(form.get('action'));
+            const deliveredLines = Array.from(form.entries())
+                .filter(([name]) => name.startsWith('quantity-'))
+                .flatMap(([name, value]) => {
+                    const quantity = String(value).trim();
+                    if (!quantity || Number(quantity) <= 0) return [];
+                    const orderLineId = resourceIdSchema.parse(name.slice('quantity-'.length));
+                    const flockId = form.get(`flock-${orderLineId}`);
+                    return [
+                        {
+                            orderLineId,
+                            quantity,
+                            unit: String(form.get(`unit-${orderLineId}`)),
+                            ...(flockId ? { flockId: String(flockId) } : {}),
+                        },
+                    ];
+                });
+            const input = deliveryOutcomeSchema.parse({
+                action,
+                expectedVersion: Number(form.get('expectedVersion')),
+                ...(action !== 'FAIL'
+                    ? {
+                          deliveredLines,
+                          recipientAcknowledgement: form.get('recipientAcknowledgement'),
+                      }
+                    : {}),
+                ...(action === 'PARTIAL' || action === 'FAIL'
+                    ? { reason: form.get('reason') }
+                    : {}),
+            });
+            await managementApi(
+                `organizations/${organization}/farms/${farm}/delivery-runs/${runId}/stops/${stopId}/outcome`,
+                deliveryRunResponseSchema,
+                {
+                    method: 'POST',
+                    headers: { 'Idempotency-Key': key },
+                    body: JSON.stringify(input),
+                },
+            );
+            return runId;
+        },
+        'Delivery outcome recorded.',
     );
 }
