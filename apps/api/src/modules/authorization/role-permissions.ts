@@ -69,6 +69,8 @@ export const rolePermissions: Record<
 
     Permission.MEMBERSHIP_READ,
     Permission.MEMBERSHIP_MANAGE,
+    Permission.DELIVERY_DIRECTORY_READ,
+    Permission.DELIVERY_DIRECTORY_MANAGE,
   ],
 
   [MembershipRole.MANAGER]: [
@@ -117,6 +119,8 @@ export const rolePermissions: Record<
 
     Permission.USER_READ,
     Permission.MEMBERSHIP_READ,
+    Permission.DELIVERY_DIRECTORY_READ,
+    Permission.DELIVERY_DIRECTORY_MANAGE,
   ],
 
   [MembershipRole.STAFF]: [
@@ -140,5 +144,6 @@ export const rolePermissions: Record<
     Permission.FLOCK_READ,
     Permission.FLOCK_MORTALITY_POST,
     Permission.FLOCK_FEED_USAGE_POST,
+    Permission.DELIVERY_DIRECTORY_READ,
   ],
 };

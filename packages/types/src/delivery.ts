@@ -140,3 +140,71 @@ export interface DeliveryEvent {
 export type DeliveryRunResponse = ApiResponse<DeliveryRun>;
 export type DeliveryRunListResponse = PaginatedResponse<DeliveryRun>;
 export type DeliveryEventListResponse = PaginatedResponse<DeliveryEvent>;
+
+export interface DeliveryDriver {
+    userId: string;
+    displayName: string | null;
+    isAvailable: boolean;
+    isActive: boolean;
+    membershipActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface DeliveryVehicle {
+    id: string;
+    registrationCode: string;
+    make: string | null;
+    model: string | null;
+    capacity: { quantity: string; unit: InventoryUnit } | null;
+    isAvailable: boolean;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export type DeliveryDriverResponse = ApiResponse<DeliveryDriver>;
+export type DeliveryDriverListResponse = PaginatedResponse<DeliveryDriver>;
+export type DeliveryVehicleResponse = ApiResponse<DeliveryVehicle>;
+export type DeliveryVehicleListResponse = PaginatedResponse<DeliveryVehicle>;
+
+export interface DeliveryDriverQuery {
+    page: number;
+    pageSize: number;
+    search?: string;
+    isActive?: boolean;
+    isAvailable?: boolean;
+}
+
+export interface CreateDeliveryDriverInput {
+    userId: string;
+}
+
+export interface UpdateDeliveryDriverInput {
+    isActive?: boolean;
+    isAvailable?: boolean;
+}
+
+export interface DeliveryVehicleQuery {
+    page: number;
+    pageSize: number;
+    search?: string;
+    isActive?: boolean;
+    isAvailable?: boolean;
+}
+
+export interface CreateDeliveryVehicleInput {
+    registrationCode: string;
+    make?: string | null;
+    model?: string | null;
+    capacity?: { quantity: string; unit: InventoryUnit } | null;
+}
+
+export interface UpdateDeliveryVehicleInput {
+    registrationCode?: string;
+    make?: string | null;
+    model?: string | null;
+    capacity?: { quantity: string; unit: InventoryUnit } | null;
+    isActive?: boolean;
+    isAvailable?: boolean;
+}

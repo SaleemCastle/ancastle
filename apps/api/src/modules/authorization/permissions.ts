@@ -59,6 +59,9 @@ export const Permission = {
 
   MEMBERSHIP_READ: 'membership:read',
   MEMBERSHIP_MANAGE: 'membership:manage',
+
+  DELIVERY_DIRECTORY_READ: 'delivery-directory:read',
+  DELIVERY_DIRECTORY_MANAGE: 'delivery-directory:manage',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
