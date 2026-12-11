@@ -284,19 +284,22 @@ describe('delivery contracts', () => {
         expect(deliveryRunSchema.safeParse(response).success).toBe(false);
     });
 
-    it('validates immutable audit event shapes and strips no unexpected fields', () => {
-        expect(
-            deliveryEventSchema.safeParse({
-                id: farmId,
-                stopId: orderId,
-                action: 'DISPATCH',
-                fromStatus: 'READY',
-                toStatus: 'IN_TRANSIT',
-                actorUserId: farmId,
-                reason: null,
-                createdAt: '2026-12-07T14:00:00Z',
-                organizationId: orderId,
-            }).success,
-        ).toBe(false);
+    it('validates run and stop audit events without accepting caller scope fields', () => {
+        const event = {
+            id: farmId,
+            runId: orderId,
+            stopId: null,
+            action: 'CREATED',
+            fromStatus: null,
+            toStatus: 'PLANNED',
+            actorUserId: farmId,
+            reason: null,
+            createdAt: '2026-12-07T14:00:00Z',
+        };
+        expect(deliveryEventSchema.safeParse(event).success).toBe(true);
+        expect(deliveryEventSchema.safeParse({ ...event, stopId: orderId }).success).toBe(true);
+        expect(deliveryEventSchema.safeParse({ ...event, organizationId: orderId }).success).toBe(
+            false,
+        );
     });
 });

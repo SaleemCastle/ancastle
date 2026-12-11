@@ -1,5 +1,6 @@
 import {
     DELIVERY_METHODS,
+    DELIVERY_EVENT_ACTIONS,
     DELIVERY_STATUSES,
     DELIVERY_TIME_ZONE,
     DELIVERY_TRANSITION_ACTIONS,
@@ -281,8 +282,9 @@ export const deliveryRunSchema = z
 export const deliveryEventSchema = z
     .object({
         id,
-        stopId: id,
-        action: z.enum([...DELIVERY_TRANSITION_ACTIONS, 'CREATED', 'ASSIGNED', 'UNASSIGNED']),
+        runId: id,
+        stopId: id.nullable(),
+        action: z.enum(DELIVERY_EVENT_ACTIONS),
         fromStatus: deliveryStatusSchema.nullable(),
         toStatus: deliveryStatusSchema,
         actorUserId: id,
