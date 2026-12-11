@@ -104,9 +104,7 @@ export class DeliveryRunsController {
     @Query(new ZodValidationPipe(deliveryEventQuerySchema))
     query: DeliveryEventQuery,
   ) {
-    return {
-      data: await this.runs.listEvents(context, farm.farmId, id, query),
-    };
+    return this.runs.listEvents(context, farm.farmId, id, query);
   }
 
   @Put(':runId/assignment')
