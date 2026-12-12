@@ -95,7 +95,8 @@ export interface Notification {
 export interface NotificationPreference {
     category: NotificationCategory;
     inAppEnabled: boolean;
-    updatedAt: string;
+    /** Null indicates the enabled default has not been explicitly saved. */
+    updatedAt: string | null;
 }
 
 export interface NotificationJob {
@@ -119,6 +120,23 @@ export interface NotificationJob {
 
 export interface NotificationResponse {
     data: Notification;
+}
+
+export interface NotificationListResponse {
+    data: Notification[];
+    meta: import('./api.js').PaginationMeta;
+}
+
+export interface NotificationUnreadCountResponse {
+    data: { unreadCount: number };
+}
+
+export interface NotificationBulkReadResponse {
+    data: { updatedCount: number };
+}
+
+export interface NotificationPreferenceListResponse {
+    data: NotificationPreference[];
 }
 
 export interface NotificationPreferenceResponse {

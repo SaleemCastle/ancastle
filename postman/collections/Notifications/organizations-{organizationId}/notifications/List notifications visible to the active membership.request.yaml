@@ -1,0 +1,19 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/notifications?page=1&pageSize=20&unreadOnly=false&category=POULTRY'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    page: '1'
+    pageSize: '20'
+    unreadOnly: 'false'
+    category: POULTRY
+pathVariables:
+    - key: organizationId
+      value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/List notifications visible to the active membership.resources/examples
+order: 1000

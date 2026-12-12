@@ -1,0 +1,14 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/notification-preferences'
+method: GET
+headers:
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/List in-app preferences for the current membership.resources/examples
+order: 1000

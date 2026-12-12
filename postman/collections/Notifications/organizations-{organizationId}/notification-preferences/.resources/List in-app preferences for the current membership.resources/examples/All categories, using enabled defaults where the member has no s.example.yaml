@@ -1,0 +1,42 @@
+$kind: http-example
+name: All categories, using enabled defaults where the member has no saved preference.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notification-preferences'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": [
+                {
+                  "category": "ORDERS",
+                  "inAppEnabled": false,
+                  "updatedAt": "2022-07-26T03:30:04.535Z"
+                },
+                {
+                  "category": "PAYMENTS",
+                  "inAppEnabled": false,
+                  "updatedAt": "1955-04-07T22:14:30.403Z"
+                }
+              ]
+            }
+order: 1000

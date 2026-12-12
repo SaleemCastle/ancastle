@@ -1,0 +1,33 @@
+$kind: http-example
+name: Number of notifications changed by this call; repeating the call changes zero more rows.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notifications/read'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: '{}'
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "updatedCount": 3017
+              }
+            }
+order: 1000

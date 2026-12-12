@@ -1,0 +1,26 @@
+$kind: http-request
+name: Update an in-app notification preference for the current membership
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/notification-preferences/:category'
+method: PATCH
+headers:
+    Content-Type: application/json
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+      disabled: false
+      description: '(Required) '
+    - key: category
+      value: POULTRY
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: |-
+        {
+          "inAppEnabled": true
+        }
+settings: {}
+examples: ./.resources/Update an in-app notification preference for the current members.resources/examples
+order: 2000

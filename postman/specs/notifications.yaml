@@ -1,0 +1,323 @@
+openapi: 3.1.0
+info:
+    title: Ancastle Notification Inbox API
+    version: 1.0.0
+    description: Recipient-scoped notification inbox and in-app preference endpoints.
+servers:
+    - url: http://localhost:4000/api
+security:
+    - bearerAuth: []
+paths:
+    /organizations/{organizationId}/notifications:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: listNotifications
+            summary: List notifications visible to the active membership
+            parameters:
+                - name: page
+                  in: query
+                  schema: { type: integer, minimum: 1, default: 1 }
+                - name: pageSize
+                  in: query
+                  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+                - name: unreadOnly
+                  in: query
+                  schema: { type: boolean, default: false }
+                - name: category
+                  in: query
+                  schema: { $ref: '#/components/schemas/NotificationCategory' }
+            responses:
+                '200':
+                    description: Paginated notifications for the verified organization and current member, filtered to sources they can still access.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/NotificationListResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+    /organizations/{organizationId}/notifications/unread-count:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: getNotificationUnreadCount
+            summary: Count accessible unread notifications
+            responses:
+                '200':
+                    description: Unread notification count for the verified organization and current member.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        additionalProperties: false
+                                        required: [unreadCount]
+                                        properties:
+                                            unreadCount: { type: integer, minimum: 0 }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+    /organizations/{organizationId}/notifications/{notificationId}/read:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/NotificationId'
+        post:
+            operationId: markNotificationRead
+            summary: Mark one accessible notification as read
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { type: object, additionalProperties: false }
+            responses:
+                '200':
+                    description: The notification after the idempotent read transition.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/NotificationResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+    /organizations/{organizationId}/notifications/{notificationId}/unread:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - $ref: '#/components/parameters/NotificationId'
+        post:
+            operationId: markNotificationUnread
+            summary: Mark one accessible notification as unread
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { type: object, additionalProperties: false }
+            responses:
+                '200':
+                    description: The notification after the idempotent unread transition.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/NotificationResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+    /organizations/{organizationId}/notifications/read:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        post:
+            operationId: markAllNotificationsRead
+            summary: Mark all currently accessible unread notifications as read
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { type: object, additionalProperties: false }
+            responses:
+                '200':
+                    description: Number of notifications changed by this call; repeating the call changes zero more rows.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                additionalProperties: false
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        additionalProperties: false
+                                        required: [updatedCount]
+                                        properties:
+                                            updatedCount: { type: integer, minimum: 0 }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+    /organizations/{organizationId}/notification-preferences:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+        get:
+            operationId: listNotificationPreferences
+            summary: List in-app preferences for the current membership
+            responses:
+                '200':
+                    description: All categories, using enabled defaults where the member has no saved preference.
+                    content:
+                        application/json:
+                            schema:
+                                { $ref: '#/components/schemas/NotificationPreferenceListResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+    /organizations/{organizationId}/notification-preferences/{category}:
+        parameters:
+            - $ref: '#/components/parameters/OrganizationId'
+            - name: category
+              in: path
+              required: true
+              schema: { $ref: '#/components/schemas/NotificationCategory' }
+        patch:
+            operationId: updateNotificationPreference
+            summary: Update an in-app notification preference for the current membership
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            additionalProperties: false
+                            required: [inAppEnabled]
+                            properties:
+                                inAppEnabled: { type: boolean }
+            responses:
+                '200':
+                    description: Saved membership preference.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/NotificationPreferenceResponse' }
+                '400': { $ref: '#/components/responses/ValidationError' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+    parameters:
+        OrganizationId:
+            name: organizationId
+            in: path
+            required: true
+            schema: { type: string, format: uuid }
+        NotificationId:
+            name: notificationId
+            in: path
+            required: true
+            schema: { type: string, format: uuid }
+    schemas:
+        NotificationCategory:
+            type: string
+            enum: [ORDERS, DELIVERY, INVOICES, PAYMENTS, EXPENSES, POULTRY]
+        Notification:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    farmId,
+                    category,
+                    eventType,
+                    severity,
+                    channel,
+                    source,
+                    occurredAt,
+                    createdAt,
+                    readAt,
+                    archivedAt,
+                    expiresAt,
+                ]
+            properties:
+                id: { type: string, format: uuid }
+                farmId: { type: [string, 'null'], format: uuid }
+                category: { $ref: '#/components/schemas/NotificationCategory' }
+                eventType:
+                    type: string
+                    enum:
+                        [
+                            ORDER_CONFIRMED,
+                            ORDER_CANCELLED,
+                            DELIVERY_DISPATCHED,
+                            DELIVERY_COMPLETED,
+                            DELIVERY_PARTIAL,
+                            DELIVERY_FAILED,
+                            DELIVERY_CANCELLED,
+                            DELIVERY_RESCHEDULED,
+                            INVOICE_ISSUED,
+                            PAYMENT_VERIFIED,
+                            PAYMENT_REVERSED,
+                            EXPENSE_POSTED,
+                            EXPENSE_VOIDED,
+                            EXPENSE_PAYMENT_RECORDED,
+                            EXPENSE_PAYMENT_REVERSED,
+                            POULTRY_MORTALITY_RECORDED,
+                        ]
+                severity: { type: string, enum: [INFORMATIONAL, ACTION_REQUIRED] }
+                channel: { type: string, enum: [IN_APP] }
+                source:
+                    type: object
+                    additionalProperties: false
+                    required: [type, id]
+                    properties:
+                        type:
+                            type: string
+                            enum:
+                                [
+                                    ORDER_EVENT,
+                                    DELIVERY_EVENT,
+                                    INVOICE_LIFECYCLE_EVENT,
+                                    PAYMENT_LIFECYCLE_EVENT,
+                                    EXPENSE_LIFECYCLE_EVENT,
+                                    EXPENSE_PAYMENT_EVENT,
+                                    MORTALITY_EVENT,
+                                ]
+                        id: { type: string, format: uuid }
+                occurredAt: { type: string, format: date-time }
+                createdAt: { type: string, format: date-time }
+                readAt: { type: [string, 'null'], format: date-time }
+                archivedAt: { type: [string, 'null'], format: date-time }
+                expiresAt: { type: string, format: date-time }
+        NotificationResponse:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/Notification' }
+        NotificationListResponse:
+            type: object
+            additionalProperties: false
+            required: [data, meta]
+            properties:
+                data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+                meta:
+                    type: object
+                    additionalProperties: false
+                    required: [page, pageSize, totalItems, totalPages]
+                    properties:
+                        page: { type: integer, minimum: 1 }
+                        pageSize: { type: integer, minimum: 1, maximum: 100 }
+                        totalItems: { type: integer, minimum: 0 }
+                        totalPages: { type: integer, minimum: 0 }
+        NotificationPreference:
+            type: object
+            additionalProperties: false
+            required: [category, inAppEnabled, updatedAt]
+            properties:
+                category: { $ref: '#/components/schemas/NotificationCategory' }
+                inAppEnabled: { type: boolean }
+            updatedAt: { type: [string, 'null'], format: date-time }
+        NotificationPreferenceResponse:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data: { $ref: '#/components/schemas/NotificationPreference' }
+        NotificationPreferenceListResponse:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    type: array
+                    items: { $ref: '#/components/schemas/NotificationPreference' }
+    responses:
+        ValidationError:
+            description: Invalid input.
+        Unauthorized:
+            description: Authentication is required.
+        Forbidden:
+            description: The active membership cannot access this organization.
+        NotFound:
+            description: The notification is unavailable to this membership.

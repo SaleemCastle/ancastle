@@ -1,0 +1,33 @@
+$kind: http-example
+name: Unread notification count for the verified organization and current member.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notifications/unread-count'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "unreadCount": 6521
+              }
+            }
+order: 1000

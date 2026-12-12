@@ -1,0 +1,51 @@
+$kind: http-example
+name: The notification after the idempotent unread transition.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notifications/:notificationId/unread'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+        - key: notificationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: '{}'
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "id": "a3c3c012-ddc4-e6c1-c05b-93542f73f7b4",
+                "farmId": "acd3945e-2f02-60f8-1c03-16bfe56ff22e",
+                "category": "POULTRY",
+                "eventType": "POULTRY_MORTALITY_RECORDED",
+                "severity": "ACTION_REQUIRED",
+                "channel": "IN_APP",
+                "source": {
+                  "type": "EXPENSE_LIFECYCLE_EVENT",
+                  "id": "9766ebfa-7329-24fd-1a16-0157ecd56456"
+                },
+                "occurredAt": "2023-01-01T09:52:10.171Z",
+                "createdAt": "2003-07-20T12:50:36.240Z",
+                "readAt": "2001-11-19T00:34:13.126Z",
+                "archivedAt": "1951-11-22T05:31:50.574Z",
+                "expiresAt": "2007-07-24T16:00:01.064Z"
+              }
+            }
+order: 1000
