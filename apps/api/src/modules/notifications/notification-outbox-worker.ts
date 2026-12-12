@@ -173,9 +173,12 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
           now,
         )
       ) {
+        const maturityDate = flock.expectedMaturityDate
+          .toISOString()
+          .slice(0, 10);
         add(
           NotificationEventType.FLOCK_MATURITY_DUE,
-          `flock-maturity:${flock.id}:${today}`,
+          `flock-maturity:${flock.id}:${maturityDate}`,
         );
       }
 
