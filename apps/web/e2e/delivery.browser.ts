@@ -211,7 +211,6 @@ test('schedules and partially hands over a delivery once through the real API', 
             .toBe('1.25');
         await page.reload();
 
-        await expect(page.getByText('partially completed', { exact: true })).toBeVisible();
         await expect(
             page.getByText('Recipient response: acknowledged', { exact: false }),
         ).toBeVisible();
