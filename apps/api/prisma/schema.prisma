@@ -621,6 +621,8 @@ model Flock {
   placementDate        DateTime  @db.Date
   startingBirdCount    Int
   expectedMaturityDate DateTime? @db.Date
+  mortalityAlertThresholdPercent Decimal? @db.Decimal(5, 2)
+  feedInactivityReminderDays Int?
   notes                String?
   // false means closed; closing preserves the flock and its placement population.
   isActive             Boolean   @default(true)
@@ -825,6 +827,9 @@ enum NotificationEventType {
   EXPENSE_PAYMENT_REVERSED
   POULTRY_MORTALITY_RECORDED
   INVENTORY_LOW_STOCK
+  FLOCK_MATURITY_DUE
+  FLOCK_MORTALITY_THRESHOLD
+  FLOCK_FEED_INACTIVITY
 }
 
 enum NotificationSeverity {
@@ -845,6 +850,7 @@ enum NotificationSourceType {
   EXPENSE_PAYMENT_EVENT
   MORTALITY_EVENT
   INVENTORY_MOVEMENT
+  FLOCK_REMINDER
 }
 
 enum NotificationJobStatus {

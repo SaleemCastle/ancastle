@@ -84,6 +84,57 @@ it('creates only allowed definition fields under verified farm context and reval
     expect(fake.revalidate).toHaveBeenCalledWith('/app', 'layout');
 });
 
+it('submits validated reminder settings and allows both settings to be cleared', async () => {
+    await createFlockAction(
+        {},
+        form({
+            ...definition,
+            mortalityAlertThresholdPercent: '2.5',
+            feedInactivityReminderDays: '7',
+        }),
+    );
+    expect(fake.api).toHaveBeenLastCalledWith(path, expect.anything(), {
+        method: 'POST',
+        body: JSON.stringify({
+            name: 'Layers',
+            placementDate: '2026-10-01',
+            startingBirdCount: 100,
+            mortalityAlertThresholdPercent: 2.5,
+            feedInactivityReminderDays: 7,
+        }),
+    });
+
+    const original = {
+        ...definition,
+        name: 'Layers',
+        birdType: null,
+        startingBirdCount: 100,
+        expectedMaturityDate: null,
+        notes: null,
+        mortalityAlertThresholdPercent: '2.5',
+        feedInactivityReminderDays: 7,
+    } as Flock;
+    await updateFlockAction(
+        {},
+        changedFlockForm(
+            form({
+                ...definition,
+                name: 'Layers',
+                mortalityAlertThresholdPercent: '',
+                feedInactivityReminderDays: '',
+            }),
+            original,
+        ),
+    );
+    expect(fake.api).toHaveBeenLastCalledWith(`${path}/${flockId}`, expect.anything(), {
+        method: 'PATCH',
+        body: JSON.stringify({
+            mortalityAlertThresholdPercent: null,
+            feedInactivityReminderDays: null,
+        }),
+    });
+});
+
 it('omits unchanged dates and sends a one-date PATCH for server-side merged-date validation', async () => {
     const original = {
         ...definition,

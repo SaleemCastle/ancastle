@@ -18,6 +18,9 @@ export function flockDetails(record: FlockRecord): Flock {
     startingBirdCount: record.startingBirdCount,
     expectedMaturityDate:
       record.expectedMaturityDate?.toISOString().slice(0, 10) ?? null,
+    mortalityAlertThresholdPercent:
+      record.mortalityAlertThresholdPercent?.toString() ?? null,
+    feedInactivityReminderDays: record.feedInactivityReminderDays,
     notes: record.notes,
     isActive: record.isActive,
     createdAt: record.createdAt.toISOString(),

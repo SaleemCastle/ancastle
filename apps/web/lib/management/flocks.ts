@@ -28,6 +28,8 @@ export const flockFields = [
     'placementDate',
     'startingBirdCount',
     'expectedMaturityDate',
+    'mortalityAlertThresholdPercent',
+    'feedInactivityReminderDays',
     'notes',
 ] as const;
 
