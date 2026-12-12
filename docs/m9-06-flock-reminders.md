@@ -8,8 +8,8 @@ when processing each event.
 ## Approved policy
 
 - Expected maturity: one reminder on the expected maturity calendar date at or
-  after 09:00 in `America/Jamaica`. A missed reminder is recovered only on that
-  24-hour recovery window after the scheduled time. No advance reminders are sent.
+  after 09:00 in `America/Jamaica`. A missed reminder is recovered through a
+  24-hour window after the scheduled time. No advance reminders are sent.
 - Mortality: an optional per-flock threshold from greater than 0 through 100
   percentage points of starting birds. Null disables it. A threshold breach
   creates one reminder for the configured threshold; changing the threshold
