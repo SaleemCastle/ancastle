@@ -230,7 +230,14 @@ test('schedules and partially hands over a delivery once through the real API', 
             stopId: string | null;
             recipientAcknowledgement: string | null;
         }>;
-        expect(runEvents.filter((event) => event.action === 'DISPATCH')).toHaveLength(1);
+        expect(
+            runEvents.filter((event) => event.action === 'DISPATCH' && event.stopId === null),
+        ).toHaveLength(1);
+        expect(
+            runEvents.filter(
+                (event) => event.action === 'DISPATCH' && event.stopId === run.stops[0]?.id,
+            ),
+        ).toHaveLength(1);
         expect(
             runEvents.filter(
                 (event) => event.action === 'PARTIAL' && event.stopId === run.stops[0]?.id,
