@@ -99,7 +99,18 @@ test('schedules and partially hands over a delivery once through the real API', 
         await composer.getByRole('button', { name: 'Find orders' }).click();
         await expect(composer.getByText(customer.name, { exact: false })).toBeVisible();
         await composer.getByRole('button', { name: 'Add stop' }).click();
+        const stopErrorLocator = composer.getByRole('alert');
         const stopDraft = composer.locator('fieldset');
+        await expect
+            .poll(
+                async () => {
+                    if (await stopErrorLocator.count())
+                        return `error: ${await stopErrorLocator.textContent()}`;
+                    return `${await stopDraft.count()} stop forms`;
+                },
+                { timeout: 10_000 },
+            )
+            .toBe('1 stop forms');
         await stopDraft.getByLabel('Method').selectOption('DELIVERY');
         await stopDraft.getByLabel('Delivery address').fill('1 Browser Road');
         await stopDraft.getByLabel('Delivery workflow produce scheduled quantity').fill('4');
