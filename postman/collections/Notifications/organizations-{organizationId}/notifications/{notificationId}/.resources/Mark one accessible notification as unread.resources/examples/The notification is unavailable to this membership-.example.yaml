@@ -1,0 +1,30 @@
+$kind: http-example
+name: The notification is unavailable to this membership.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notifications/:notificationId/unread'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+        - key: notificationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: '{}'
+response:
+    statusCode: 404
+    statusText: Not Found
+    headers:
+        Content-Type: text/plain
+    body:
+        type: text
+        content: ''
+order: 5000

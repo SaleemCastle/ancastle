@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     notificationEventInputSchema,
     notificationJobSchema,
+    notificationQuerySchema,
     notificationPreferenceSchema,
     notificationSchema,
     updateNotificationPreferenceSchema,
@@ -103,9 +104,29 @@ describe('notification shared contracts', () => {
             notificationPreferenceSchema.safeParse({
                 category: 'DELIVERY',
                 inAppEnabled: true,
+                updatedAt: null,
+            }).success,
+        ).toBe(true);
+        expect(
+            notificationPreferenceSchema.safeParse({
+                category: 'DELIVERY',
+                inAppEnabled: true,
                 updatedAt: occurredAt,
             }).success,
         ).toBe(true);
+    });
+
+    it('validates inbox filters without treating the string false as true', () => {
+        expect(notificationQuerySchema.parse({ unreadOnly: 'false', page: '2' })).toMatchObject({
+            unreadOnly: false,
+            page: 2,
+            pageSize: 20,
+        });
+        expect(
+            notificationQuerySchema.parse({ unreadOnly: 'true', category: 'DELIVERY' }),
+        ).toMatchObject({ unreadOnly: true, category: 'DELIVERY' });
+        expect(notificationQuerySchema.safeParse({ unreadOnly: 'no' }).success).toBe(false);
+        expect(notificationQuerySchema.safeParse({ category: 'UNKNOWN' }).success).toBe(false);
     });
 
     it('validates durable job state without exposing worker claim tokens', () => {

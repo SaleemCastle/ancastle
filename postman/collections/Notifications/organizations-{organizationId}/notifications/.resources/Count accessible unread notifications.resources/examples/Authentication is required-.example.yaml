@@ -1,0 +1,26 @@
+$kind: http-example
+name: Authentication is required.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notifications/unread-count'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 401
+    statusText: Unauthorized
+    headers:
+        Content-Type: text/plain
+    body:
+        type: text
+        content: ''
+order: 2000

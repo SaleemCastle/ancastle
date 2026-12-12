@@ -1,0 +1,18 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/notifications/read'
+method: POST
+headers:
+    Content-Type: application/json
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+      disabled: false
+      description: '(Required) '
+body:
+    type: json
+    content: '{}'
+settings: {}
+examples: ./.resources/Mark all currently accessible unread notifications as read.resources/examples
+order: 4000
