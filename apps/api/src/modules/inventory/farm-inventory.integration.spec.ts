@@ -242,6 +242,13 @@ describe('Farm inventory API (HTTP + PostgreSQL)', () => {
       },
     });
 
+    await prisma.notification.deleteMany({
+      where: { organizationId: { in: orgIds } },
+    });
+    await prisma.notificationOutboxEvent.deleteMany({
+      where: { organizationId: { in: orgIds } },
+    });
+
     await prisma.farmAccessAssignment.deleteMany({
       where: {
         organizationId: {
