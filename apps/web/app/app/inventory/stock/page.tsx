@@ -270,6 +270,9 @@ export default function FarmStockPage({
                                                 <th className="px-4 py-3 font-medium">Unit</th>
                                                 <th className="px-4 py-3 font-medium">Stock</th>
                                                 <th className="px-4 py-3 font-medium">Threshold</th>
+                                                <th className="px-4 py-3 font-medium">
+                                                    Suggested restock
+                                                </th>
                                                 <th className="px-4 py-3 font-medium">Status</th>
                                                 <th className="px-4 py-3 font-medium">
                                                     Item status
@@ -279,7 +282,12 @@ export default function FarmStockPage({
 
                                         <tbody>
                                             {visibleStock.map(
-                                                ({ item, stockOnHand, stockStatus }) => {
+                                                ({
+                                                    item,
+                                                    stockOnHand,
+                                                    stockStatus,
+                                                    suggestedRestockQuantity,
+                                                }) => {
                                                     const status = stockStatusDetails(stockStatus);
 
                                                     return (
@@ -307,6 +315,11 @@ export default function FarmStockPage({
                                                             <td className="px-4 py-3 tabular-nums">
                                                                 {item.lowStockThreshold ??
                                                                     'Not set'}
+                                                            </td>
+
+                                                            <td className="px-4 py-3 tabular-nums">
+                                                                {suggestedRestockQuantity ??
+                                                                    'Not configured'}
                                                             </td>
 
                                                             <td className="px-4 py-3">

@@ -235,7 +235,12 @@ describe('Notification inbox API (isolated PostgreSQL)', () => {
       .get(`${basePath()}/notification-preferences`)
       .set('Authorization', bearer())
       .expect(200);
-    expect(defaults.body.data).toHaveLength(6);
+    expect(defaults.body.data).toHaveLength(7);
+    expect(
+      defaults.body.data.map(
+        (preference: { category: string }) => preference.category,
+      ),
+    ).toContain('INVENTORY');
     expect(
       defaults.body.data.every(
         (preference: { inAppEnabled: boolean; updatedAt: string | null }) =>

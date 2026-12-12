@@ -118,6 +118,8 @@ export interface FarmInventoryItem {
     item: InventoryItem;
     stockOnHand: string;
     stockStatus: InventoryStockStatus;
+    usageLast30Days: string;
+    suggestedRestockQuantity: string | null;
 }
 
 export interface FarmInventoryResponse {

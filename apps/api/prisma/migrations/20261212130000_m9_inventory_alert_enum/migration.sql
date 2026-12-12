@@ -1,0 +1,3 @@
+ALTER TYPE "NotificationCategory" ADD VALUE 'INVENTORY';
+ALTER TYPE "NotificationEventType" ADD VALUE 'INVENTORY_LOW_STOCK';
+ALTER TYPE "NotificationSourceType" ADD VALUE 'INVENTORY_MOVEMENT';

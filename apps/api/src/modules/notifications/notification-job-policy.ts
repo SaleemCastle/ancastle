@@ -54,6 +54,11 @@ export function notificationEventPolicy(
         category: NotificationCategory.POULTRY,
         permission: Permission.FLOCK_READ,
       };
+    case NotificationEventType.INVENTORY_LOW_STOCK:
+      return {
+        category: NotificationCategory.INVENTORY,
+        permission: Permission.INVENTORY_READ,
+      };
   }
 }
 

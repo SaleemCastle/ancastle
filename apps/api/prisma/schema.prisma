@@ -123,6 +123,7 @@ model Organization {
   notificationJobs             NotificationOutboxEvent[]
   notifications                Notification[]
   notificationPreferences      NotificationPreference[]
+  inventoryAlertStates         InventoryAlertState[]
 
   @@map("organizations")
 }
@@ -159,6 +160,7 @@ model Farm {
   deliveryRunExpenseLinks      DeliveryRunExpenseLink[]
   deliveryCommandReceipts      DeliveryCommandReceipt[]
   notificationJobs             NotificationOutboxEvent[]
+  inventoryAlertStates         InventoryAlertState[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -357,11 +359,12 @@ model InventoryItem {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
-  inventoryMovements InventoryMovement[]
-  feedUsages         FeedUsage[]
-  salesProducts      SalesProduct[]
-  orderLines         OrderLine[]
-  fulfilmentLines    FulfilmentLine[]
+  inventoryMovements   InventoryMovement[]
+  feedUsages           FeedUsage[]
+  salesProducts        SalesProduct[]
+  orderLines           OrderLine[]
+  fulfilmentLines      FulfilmentLine[]
+  inventoryAlertStates InventoryAlertState[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -801,6 +804,7 @@ enum NotificationCategory {
   PAYMENTS
   EXPENSES
   POULTRY
+  INVENTORY
 }
 
 enum NotificationEventType {
@@ -820,6 +824,7 @@ enum NotificationEventType {
   EXPENSE_PAYMENT_RECORDED
   EXPENSE_PAYMENT_REVERSED
   POULTRY_MORTALITY_RECORDED
+  INVENTORY_LOW_STOCK
 }
 
 enum NotificationSeverity {
@@ -839,6 +844,7 @@ enum NotificationSourceType {
   EXPENSE_LIFECYCLE_EVENT
   EXPENSE_PAYMENT_EVENT
   MORTALITY_EVENT
+  INVENTORY_MOVEMENT
 }
 
 enum NotificationJobStatus {
@@ -1653,6 +1659,24 @@ model NotificationOutboxEvent {
   @@index([organizationId, status, availableAt, createdAt], map: "notification_outbox_events_organizationId_status_availableAt_cr")
   @@index([organizationId, farmId, createdAt, id], map: "notification_outbox_events_organizationId_farmId_createdAt_id_i")
   @@map("notification_outbox_events")
+}
+
+model InventoryAlertState {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  farmId          String   @db.Uuid
+  inventoryItemId String   @db.Uuid
+  isLow           Boolean  @default(false)
+  lastMovementId  String?  @db.Uuid
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  farm         Farm          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Cascade)
+  item         InventoryItem @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, farmId, inventoryItemId])
+  @@index([organizationId, isLow, updatedAt])
+  @@map("inventory_alert_states")
 }
 
 model Notification {

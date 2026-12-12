@@ -1,0 +1,84 @@
+openapi: 3.1.0
+info:
+    title: Ancastle Farm Inventory API
+    version: 1.0.0
+    description: Farm-scoped derived inventory and informational restock suggestions.
+servers:
+    - url: http://localhost:4000/api
+security:
+    - bearerAuth: []
+paths:
+    /organizations/{organizationId}/farms/{farmId}/inventory:
+        parameters:
+            - name: organizationId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+            - name: farmId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        get:
+            operationId: listFarmInventory
+            summary: List derived stock with low-stock status and restock suggestions
+            responses:
+                '200':
+                    description: Farm inventory with stock derived from immutable movements. Usage is issue quantity over the previous 30 days; suggestion equals max(0, threshold + usage - stock).
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            type: object
+                                            required:
+                                                [
+                                                    item,
+                                                    stockOnHand,
+                                                    stockStatus,
+                                                    usageLast30Days,
+                                                    suggestedRestockQuantity,
+                                                ]
+                                            properties:
+                                                item:
+                                                    {
+                                                        type: object,
+                                                        description: Existing organization-owned inventory item.,
+                                                    }
+                                                stockOnHand:
+                                                    {
+                                                        type: string,
+                                                        description: Exact derived quantity.,
+                                                    }
+                                                stockStatus:
+                                                    {
+                                                        type: string,
+                                                        enum:
+                                                            [
+                                                                HEALTHY,
+                                                                LOW,
+                                                                OUT_OF_STOCK,
+                                                                UNMONITORED,
+                                                            ],
+                                                    }
+                                                usageLast30Days:
+                                                    {
+                                                        type: string,
+                                                        description: Exact quantity issued during the rolling 30-day window.,
+                                                    }
+                                                suggestedRestockQuantity:
+                                                    {
+                                                        type: [string, 'null'],
+                                                        description: Informational suggested quantity; null when no threshold is configured.,
+                                                    }
+                '401': { description: Authentication required. }
+                '403': { description: Active membership or assigned farm access required. }
+                '404': { description: Organization or farm not found in the caller's scope. }
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer

@@ -1,0 +1,25 @@
+$kind: http-request
+name: List derived farm inventory with restock suggestions
+order: 1000
+url: '{{baseUrl}}/organizations/{{organizationId}}/farms/{{farmId}}/inventory'
+method: GET
+pathVariables:
+    - key: organizationId
+      value: '{{organizationId}}'
+    - key: farmId
+      value: '{{farmId}}'
+headers: []
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test('Farm inventory response uses the data envelope', () => {
+            pm.expect(pm.response.code).to.equal(200);
+            pm.expect(pm.response.json()).to.have.property('data').that.is.an('array');
+          });
+          pm.test('Restock quantities are exact decimal strings or null', () => {
+            for (const item of pm.response.json().data) {
+              pm.expect(item).to.have.property('usageLast30Days').that.is.a('string');
+              pm.expect(item.suggestedRestockQuantity === null || typeof item.suggestedRestockQuantity === 'string').to.equal(true);
+            }
+          });

@@ -198,7 +198,7 @@ components:
     schemas:
         NotificationCategory:
             type: string
-            enum: [ORDERS, DELIVERY, INVOICES, PAYMENTS, EXPENSES, POULTRY]
+            enum: [ORDERS, DELIVERY, INVOICES, PAYMENTS, EXPENSES, POULTRY, INVENTORY]
         Notification:
             type: object
             additionalProperties: false
@@ -241,6 +241,7 @@ components:
                             EXPENSE_PAYMENT_RECORDED,
                             EXPENSE_PAYMENT_REVERSED,
                             POULTRY_MORTALITY_RECORDED,
+                            INVENTORY_LOW_STOCK,
                         ]
                 severity: { type: string, enum: [INFORMATIONAL, ACTION_REQUIRED] }
                 channel: { type: string, enum: [IN_APP] }

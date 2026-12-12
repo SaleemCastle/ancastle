@@ -34,6 +34,7 @@ const farmScopedEvents = new Set<NotificationEventType>([
   NotificationEventType.DELIVERY_CANCELLED,
   NotificationEventType.DELIVERY_RESCHEDULED,
   NotificationEventType.POULTRY_MORTALITY_RECORDED,
+  NotificationEventType.INVENTORY_LOW_STOCK,
 ]);
 
 const notificationSelect = {
