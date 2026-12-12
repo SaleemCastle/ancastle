@@ -31,6 +31,7 @@ import { FulfilmentActivationService } from './fulfilment-activation.service.js'
 import { FulfilmentsModule } from './fulfilments.module.js';
 import { FulfilmentsService } from './fulfilments.service.js';
 import { InvoicesModule } from '../invoices/invoices.module.js';
+import { ExpensesModule } from '../expenses/expenses.module.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { PaymentsService } from '../payments/payments.service.js';
@@ -379,6 +380,7 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
         CustomersModule,
         InvoicesModule,
         PaymentsModule,
+        ExpensesModule,
       ],
     })
       .overrideProvider(PrismaService)

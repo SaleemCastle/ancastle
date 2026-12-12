@@ -10,13 +10,13 @@ CREATE TABLE "delivery_run_expense_links" (
 
     CONSTRAINT "delivery_run_expense_links_pkey" PRIMARY KEY ("organizationId", "expenseId"),
     CONSTRAINT "delivery_run_expense_links_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT "delivery_run_expense_links_farm_scope_fkey" FOREIGN KEY ("organizationId", "farmId") REFERENCES "farms"("organizationId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT "delivery_run_expense_links_expense_scope_fkey" FOREIGN KEY ("organizationId", "farmId", "expenseId") REFERENCES "expenses"("organizationId", "farmId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT "delivery_run_expense_links_run_scope_fkey" FOREIGN KEY ("organizationId", "farmId", "deliveryRunId") REFERENCES "delivery_runs"("organizationId", "farmId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT "delivery_run_expense_links_actor_fkey" FOREIGN KEY ("organizationId", "linkedByMembershipId") REFERENCES "organization_memberships"("organizationId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT
+    CONSTRAINT "delivery_run_expense_links_organizationId_farmId_fkey" FOREIGN KEY ("organizationId", "farmId") REFERENCES "farms"("organizationId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT "delivery_run_expense_links_organizationId_farmId_expenseId_fkey" FOREIGN KEY ("organizationId", "farmId", "expenseId") REFERENCES "expenses"("organizationId", "farmId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT "delivery_run_expense_links_organizationId_farmId_deliveryR_fkey" FOREIGN KEY ("organizationId", "farmId", "deliveryRunId") REFERENCES "delivery_runs"("organizationId", "farmId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT "delivery_run_expense_links_organizationId_linkedByMembersh_fkey" FOREIGN KEY ("organizationId", "linkedByMembershipId") REFERENCES "organization_memberships"("organizationId", "id") ON DELETE RESTRICT ON UPDATE RESTRICT
 );
 
-CREATE INDEX "delivery_run_expense_links_run_idx" ON "delivery_run_expense_links"("organizationId", "farmId", "deliveryRunId", "createdAt");
+CREATE INDEX "delivery_run_expense_links_organizationId_farmId_deliveryRu_idx" ON "delivery_run_expense_links"("organizationId", "farmId", "deliveryRunId", "createdAt");
 
 CREATE UNIQUE INDEX "delivery_run_expense_links_expense_scope_key" ON "delivery_run_expense_links"("organizationId", "farmId", "expenseId");
 
