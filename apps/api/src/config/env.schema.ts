@@ -5,6 +5,7 @@ export const envSchema = z.object({
   SALES_FULFILMENT_ENABLED: z.enum(['false', 'true']).default('false'),
   M6_INVOICE_ISSUANCE_ENABLED: z.enum(['false', 'true']).default('false'),
   M6_INVOICE_TAX_POLICY_READY: z.enum(['false', 'true']).default('false'),
+  NOTIFICATION_WORKER_ENABLED: z.enum(['false', 'true']).default('true'),
   // Parsed strictly by the issuance gate so invalid policy cannot prevent M5 API boot.
   M6_INVOICE_TAX_POLICY_CONFIG: z
     .string()

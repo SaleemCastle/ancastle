@@ -1,0 +1,87 @@
+import {
+  NotificationCategory,
+  NotificationEventType,
+  NotificationSeverity,
+} from '../../generated/prisma/client.js';
+import { Permission } from '../authorization/permissions.js';
+
+export interface NotificationEventPolicy {
+  category: NotificationCategory;
+  permission: (typeof Permission)[keyof typeof Permission];
+}
+
+export function notificationEventPolicy(
+  eventType: NotificationEventType,
+): NotificationEventPolicy {
+  switch (eventType) {
+    case NotificationEventType.ORDER_CONFIRMED:
+    case NotificationEventType.ORDER_CANCELLED:
+      return {
+        category: NotificationCategory.ORDERS,
+        permission: Permission.ORDER_READ,
+      };
+    case NotificationEventType.DELIVERY_DISPATCHED:
+    case NotificationEventType.DELIVERY_COMPLETED:
+    case NotificationEventType.DELIVERY_PARTIAL:
+    case NotificationEventType.DELIVERY_FAILED:
+    case NotificationEventType.DELIVERY_CANCELLED:
+    case NotificationEventType.DELIVERY_RESCHEDULED:
+      return {
+        category: NotificationCategory.DELIVERY,
+        permission: Permission.DELIVERY_DIRECTORY_READ,
+      };
+    case NotificationEventType.INVOICE_ISSUED:
+      return {
+        category: NotificationCategory.INVOICES,
+        permission: Permission.INVOICE_READ,
+      };
+    case NotificationEventType.PAYMENT_VERIFIED:
+    case NotificationEventType.PAYMENT_REVERSED:
+      return {
+        category: NotificationCategory.PAYMENTS,
+        permission: Permission.PAYMENT_READ,
+      };
+    case NotificationEventType.EXPENSE_POSTED:
+    case NotificationEventType.EXPENSE_VOIDED:
+    case NotificationEventType.EXPENSE_PAYMENT_RECORDED:
+    case NotificationEventType.EXPENSE_PAYMENT_REVERSED:
+      return {
+        category: NotificationCategory.EXPENSES,
+        permission: Permission.EXPENSE_READ,
+      };
+    case NotificationEventType.POULTRY_MORTALITY_RECORDED:
+      return {
+        category: NotificationCategory.POULTRY,
+        permission: Permission.FLOCK_READ,
+      };
+  }
+}
+
+export function preferenceAllowsNotification(
+  severity: NotificationSeverity,
+  inAppEnabled: boolean | undefined,
+): boolean {
+  return (
+    severity === NotificationSeverity.ACTION_REQUIRED || inAppEnabled !== false
+  );
+}
+
+export const NOTIFICATION_JOB_MAX_ATTEMPTS = 8;
+
+const RETRY_DELAYS_MS = [
+  15_000,
+  60_000,
+  5 * 60_000,
+  15 * 60_000,
+  60 * 60_000,
+  6 * 60 * 60_000,
+  12 * 60 * 60_000,
+] as const;
+
+export function notificationRetryDelayMs(attemptCount: number): number {
+  const index = Math.max(
+    0,
+    Math.min(attemptCount - 1, RETRY_DELAYS_MS.length - 1),
+  );
+  return RETRY_DELAYS_MS[index];
+}
