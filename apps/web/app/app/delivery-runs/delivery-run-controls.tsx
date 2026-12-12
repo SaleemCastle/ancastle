@@ -60,7 +60,7 @@ function CommandForm({
                     {state.success}
                 </p>
             )}
-            <Button variant={variant} size="sm" disabled={pending}>
+            <Button type="submit" variant={variant} size="sm" disabled={pending}>
                 {pending ? 'Saving…' : button}
             </Button>
         </form>

@@ -106,5 +106,10 @@ jobs:
             - name: Validate expense workflow in browser
               run: pnpm --filter @ancastle/web test:e2e:expenses
 
+            - name: Validate delivery workflow in browser
+              run: pnpm --filter @ancastle/web test:e2e:delivery
+              env:
+                  ANCASTLE_E2E_SALES_FULFILMENT: '1'
+
             - name: Check formatting
               run: pnpm format:check

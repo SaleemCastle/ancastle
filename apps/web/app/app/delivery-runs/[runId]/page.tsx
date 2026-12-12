@@ -8,7 +8,7 @@ import {
     deliveryEventListResponseSchema,
     deliveryRunResponseSchema,
     deliveryVehicleListResponseSchema,
-    orderResponseSchema,
+    orderDetailResponseSchema,
     deliveryRunExpensesResponseSchema,
 } from '@ancastle/validation';
 import { ManagementPage } from '@/components/management/page';
@@ -91,7 +91,7 @@ export default async function DeliveryRunDetailPage({
                                       (
                                           await managementApi(
                                               `organizations/${current.organization.id}/orders/${stop.orderId}`,
-                                              orderResponseSchema,
+                                              orderDetailResponseSchema,
                                           )
                                       ).data,
                                   ] as const;
