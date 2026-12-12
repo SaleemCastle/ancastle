@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -62,6 +63,7 @@ export class NotificationsController {
   }
 
   @Post('notifications/read')
+  @HttpCode(200)
   markAllRead(
     @CurrentOrganization() context: OrganizationContext,
     @Body(new ZodValidationPipe(notificationReadCommandSchema))
@@ -71,6 +73,7 @@ export class NotificationsController {
   }
 
   @Post('notifications/:notificationId/read')
+  @HttpCode(200)
   markRead(
     @CurrentOrganization() context: OrganizationContext,
     @Param('notificationId', new ZodValidationPipe(resourceIdSchema))
@@ -82,6 +85,7 @@ export class NotificationsController {
   }
 
   @Post('notifications/:notificationId/unread')
+  @HttpCode(200)
   markUnread(
     @CurrentOrganization() context: OrganizationContext,
     @Param('notificationId', new ZodValidationPipe(resourceIdSchema))
