@@ -10,6 +10,8 @@ import {
     orderResponseSchema,
     rescheduleDeliveryRunSchema,
     deliveryRunStateSchema,
+    deliveryRunExpenseLinkResponseSchema,
+    linkDeliveryRunExpenseSchema,
     resourceIdSchema,
 } from '@ancastle/validation';
 import { headers } from 'next/headers';
@@ -347,4 +349,28 @@ export async function recordDeliveryOutcomeAction(_state: ManagementActionState,
         },
         'Delivery outcome recorded.',
     );
+}
+
+export async function linkDeliveryRunExpenseAction(form: FormData) {
+    const organization = resourceIdSchema.parse(form.get('organization'));
+    const farm = resourceIdSchema.parse(form.get('farm'));
+    const runId = resourceIdSchema.parse(form.get('runId'));
+    const input = linkDeliveryRunExpenseSchema.parse({ expenseId: form.get('expenseId') });
+    if ((await headers()).get('origin') !== authConfig().origin)
+        throw new ManagementApiError('FORBIDDEN');
+    const context = await requireApplicationContext({ organization, farm });
+    const permissions = context.current?.permissions ?? [];
+    if (
+        !context.current ||
+        !permissions.includes('delivery-directory:manage') ||
+        !permissions.includes('expense:manage')
+    )
+        throw new ManagementApiError('FORBIDDEN');
+    await managementApi(
+        `organizations/${organization}/farms/${farm}/delivery-runs/${runId}/expenses`,
+        deliveryRunExpenseLinkResponseSchema,
+        { method: 'POST', body: JSON.stringify(input) },
+    );
+    revalidatePath('/app/delivery-runs');
+    revalidatePath(`/app/delivery-runs/${runId}`);
 }

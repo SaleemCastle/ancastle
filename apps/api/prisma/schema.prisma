@@ -111,6 +111,7 @@ model Organization {
   expenseSourceReferences      ExpenseSourceReference[]
   expenseFeedUsageProvenance   ExpenseFeedUsageProvenance[]
   expenseCommandReceipts       ExpenseCommandReceipt[]
+  deliveryRunExpenseLinks      DeliveryRunExpenseLink[]
   deliveryRuns                 DeliveryRun[]
   deliveryStops                DeliveryStop[]
   deliveryStopLines            DeliveryStopLine[]
@@ -152,6 +153,7 @@ model Farm {
   deliveryStopLines            DeliveryStopLine[]
   deliveryFulfilmentReferences DeliveryFulfilmentReference[]
   deliveryEvents               DeliveryEvent[]
+  deliveryRunExpenseLinks      DeliveryRunExpenseLink[]
   deliveryCommandReceipts      DeliveryCommandReceipt[]
 
   @@unique([organizationId, id])
@@ -228,6 +230,7 @@ model OrganizationMembership {
   expensePaymentEvents       ExpensePaymentEvent[]        @relation("ExpensePaymentEventActor")
   expenseCommandReceipts     ExpenseCommandReceipt[]      @relation("ExpenseCommandActor")
   expenseFeedUsageProvenance ExpenseFeedUsageProvenance[] @relation("ExpenseFeedUsageProvenanceActor")
+  deliveryRunExpenseLinks    DeliveryRunExpenseLink[]
   deliveryDriver             DeliveryDriver?
   deliveryEvents             DeliveryEvent[]              @relation("DeliveryEventActor")
   deliveryCommandReceipts    DeliveryCommandReceipt[]     @relation("DeliveryCommandActor")
@@ -440,8 +443,10 @@ model Expense {
   sourceReferences    ExpenseSourceReference[]
   feedUsageProvenance ExpenseFeedUsageProvenance[]
   commands            ExpenseCommandReceipt[]      @relation("ExpenseCommandTarget")
+  deliveryRunLink     DeliveryRunExpenseLink?
 
   @@unique([organizationId, id])
+  @@unique([organizationId, farmId, id], map: "expenses_scope_farm_id_key")
   @@index([organizationId, status, occurredOn, id])
   @@index([organizationId, categoryId, occurredOn, id])
   @@index([organizationId, farmId, occurredOn, id])
@@ -565,6 +570,28 @@ model ExpenseCommandReceipt {
   @@index([organizationId, expenseId, createdAt])
   @@index([organizationId, expenseCategoryId, createdAt])
   @@map("expense_command_receipts")
+}
+
+// Immutable attribution of one existing farm expense to exactly one delivery run.
+// No amount is copied: totals always read the original expense amount.
+model DeliveryRunExpenseLink {
+  organizationId       String   @db.Uuid
+  farmId               String   @db.Uuid
+  expenseId            String   @db.Uuid
+  deliveryRunId        String   @db.Uuid
+  linkedByMembershipId String   @db.Uuid
+  createdAt            DateTime @default(now())
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm         Farm                   @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  expense      Expense                @relation(fields: [organizationId, farmId, expenseId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict)
+  run          DeliveryRun            @relation(fields: [organizationId, farmId, deliveryRunId], references: [organizationId, farmId, id], onDelete: Restrict, onUpdate: Restrict)
+  linkedBy     OrganizationMembership @relation(fields: [organizationId, linkedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([organizationId, expenseId])
+  @@unique([organizationId, farmId, expenseId], map: "delivery_run_expense_links_expense_scope_key")
+  @@index([organizationId, farmId, deliveryRunId, createdAt])
+  @@map("delivery_run_expense_links")
 }
 
 enum InventoryMovementReason {
@@ -1096,6 +1123,7 @@ model DeliveryRun {
   stops        DeliveryStop[]
   events       DeliveryEvent[]
   commands     DeliveryCommandReceipt[]
+  expenseLinks DeliveryRunExpenseLink[]
 
   @@unique([organizationId, farmId, id], map: "delivery_runs_scope_id_key")
   @@index([organizationId, farmId, scheduledDate, status, id], map: "delivery_runs_scope_schedule_idx")

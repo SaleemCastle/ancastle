@@ -22,6 +22,7 @@ import {
   deliveryOutcomeSchema,
   deliveryRunStateSchema,
   deliveryRunQuerySchema,
+  linkDeliveryRunExpenseSchema,
   rescheduleDeliveryRunSchema,
   resourceIdSchema,
   type AssignDeliveryRunInputType,
@@ -32,6 +33,7 @@ import {
   type DeliveryRunStateInputType,
   type RescheduleDeliveryRunInputType,
   type DeliveryTransitionInputType,
+  type LinkDeliveryRunExpenseInputType,
 } from '@ancastle/validation';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -109,6 +111,37 @@ export class DeliveryRunsController {
     query: DeliveryEventQuery,
   ) {
     return this.runs.listEvents(context, farm.farmId, id, query);
+  }
+
+  @Get(':runId/expenses')
+  @RequirePermissions(
+    Permission.DELIVERY_DIRECTORY_READ,
+    Permission.EXPENSE_READ,
+  )
+  async listRunExpenses(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+  ) {
+    return { data: await this.runs.listRunExpenses(context, farm.farmId, id) };
+  }
+
+  @Post(':runId/expenses')
+  @HttpCode(200)
+  @RequirePermissions(
+    Permission.DELIVERY_DIRECTORY_MANAGE,
+    Permission.EXPENSE_MANAGE,
+  )
+  async linkRunExpense(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Param('runId', new ZodValidationPipe(resourceIdSchema)) id: string,
+    @Body(new ZodValidationPipe(linkDeliveryRunExpenseSchema))
+    input: LinkDeliveryRunExpenseInputType,
+  ) {
+    return {
+      data: await this.runs.linkRunExpense(context, farm.farmId, id, input),
+    };
   }
 
   @Post(':runId/ready')
