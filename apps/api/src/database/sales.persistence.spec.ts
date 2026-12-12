@@ -172,16 +172,40 @@ datasource: {url: process.env.DATABASE_URL}});`,
         category: 'FEED',
       },
     });
-    const flock = await db.flock.create({
-      data: {
-        organizationId,
-        farmId: farm.id,
-        code: 'FLK-1',
-        name: 'Legacy',
-        startingBirdCount: 100,
-        placementDate: at,
-      },
-    });
+    // This database intentionally stops before M6/M9 while Prisma Client is
+    // generated from the current schema. Seed the historical flock without
+    // selecting columns that do not exist until later migrations.
+    const [flock] = await db.$queryRaw<
+      {
+        id: string;
+        organizationId: string;
+        farmId: string;
+        code: string;
+        name: string;
+        birdType: string | null;
+        placementDate: Date;
+        startingBirdCount: number;
+        expectedMaturityDate: Date | null;
+        notes: string | null;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+      }[]
+    >`
+      INSERT INTO flocks (
+        id, "organizationId", "farmId", code, name, "birdType",
+        "placementDate", "startingBirdCount", "expectedMaturityDate", notes,
+        "isActive", "createdAt", "updatedAt"
+      ) VALUES (
+        ${randomUUID()}::uuid, ${organizationId}::uuid, ${farm.id}::uuid,
+        'FLK-1', 'Legacy', NULL, ${at}::date, 100, NULL, NULL, TRUE,
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      )
+      RETURNING id, "organizationId", "farmId", code, name, "birdType",
+        "placementDate", "startingBirdCount", "expectedMaturityDate", notes,
+        "isActive", "createdAt", "updatedAt"
+    `;
+    if (!flock) throw new Error('Legacy flock fixture was not created');
     const mortality = await db.mortalityEvent.create({
       data: {
         organizationId,
@@ -665,7 +689,24 @@ datasource: {url: process.env.DATABASE_URL}});`,
       }),
     ).toEqual(legacy.mortality);
     expect(
-      await upgrade.flock.findUnique({ where: { id: legacy.flock.id } }),
+      await upgrade.flock.findUnique({
+        where: { id: legacy.flock.id },
+        select: {
+          id: true,
+          organizationId: true,
+          farmId: true,
+          code: true,
+          name: true,
+          birdType: true,
+          placementDate: true,
+          startingBirdCount: true,
+          expectedMaturityDate: true,
+          notes: true,
+          isActive: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
     ).toEqual(legacy.flock);
     // Existing M4 consumption remains writable after the new sales-only guards are installed.
     await upgrade.$transaction(async (tx) => {
