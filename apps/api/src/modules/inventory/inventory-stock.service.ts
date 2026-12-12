@@ -4,7 +4,12 @@ import type { InventoryUnit } from '@ancastle/types';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { lockMutation } from '../../database/mutation-locks.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import {
+  NotificationEventType,
+  NotificationSeverity,
+  NotificationSourceType,
+  Prisma,
+} from '../../generated/prisma/client.js';
 import type { OrganizationContext } from '../authorization/organization-context.js';
 
 export interface FarmStockItem {
@@ -141,7 +146,7 @@ export class InventoryStockService {
         organizationId: context.organizationId,
         id: input.inventoryItemId,
       },
-      select: { unit: true },
+      select: { unit: true, lowStockThreshold: true },
     });
     if (item.unit !== input.expectedInventoryUnit) {
       throw new BusinessException(
@@ -173,7 +178,7 @@ export class InventoryStockService {
       );
     }
 
-    return tx.inventoryMovement.create({
+    const movement = await tx.inventoryMovement.create({
       data: {
         organizationId: context.organizationId,
         farmId: input.farmId,
@@ -186,6 +191,55 @@ export class InventoryStockService {
         reference: input.reference,
       },
     });
+
+    const threshold = item.lowStockThreshold;
+    const isLow =
+      threshold !== null && resultingStock.lessThanOrEqualTo(threshold);
+    const previousAlert = await tx.inventoryAlertState.findUnique({
+      where: {
+        organizationId_farmId_inventoryItemId: {
+          organizationId: context.organizationId,
+          farmId: input.farmId,
+          inventoryItemId: input.inventoryItemId,
+        },
+      },
+      select: { isLow: true },
+    });
+
+    await tx.inventoryAlertState.upsert({
+      where: {
+        organizationId_farmId_inventoryItemId: {
+          organizationId: context.organizationId,
+          farmId: input.farmId,
+          inventoryItemId: input.inventoryItemId,
+        },
+      },
+      create: {
+        organizationId: context.organizationId,
+        farmId: input.farmId,
+        inventoryItemId: input.inventoryItemId,
+        isLow,
+        lastMovementId: movement.id,
+      },
+      update: { isLow, lastMovementId: movement.id },
+    });
+
+    if (isLow && previousAlert?.isLow !== true) {
+      await tx.notificationOutboxEvent.create({
+        data: {
+          organizationId: context.organizationId,
+          farmId: input.farmId,
+          eventType: NotificationEventType.INVENTORY_LOW_STOCK,
+          severity: NotificationSeverity.ACTION_REQUIRED,
+          sourceType: NotificationSourceType.INVENTORY_MOVEMENT,
+          sourceId: movement.id,
+          deduplicationKey: `inventory-low:${input.farmId}:${input.inventoryItemId}:${movement.id}`,
+          occurredAt: input.occurredAt,
+        },
+      });
+    }
+
+    return movement;
   }
 
   private async verifyOwnership(

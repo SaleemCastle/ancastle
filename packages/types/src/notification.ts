@@ -5,6 +5,7 @@ export const NOTIFICATION_CATEGORIES = [
     'PAYMENTS',
     'EXPENSES',
     'POULTRY',
+    'INVENTORY',
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -26,6 +27,7 @@ export const NOTIFICATION_EVENT_TYPES = [
     'EXPENSE_PAYMENT_RECORDED',
     'EXPENSE_PAYMENT_REVERSED',
     'POULTRY_MORTALITY_RECORDED',
+    'INVENTORY_LOW_STOCK',
 ] as const;
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -56,6 +58,7 @@ export const NOTIFICATION_SOURCE_TYPES = [
     'EXPENSE_LIFECYCLE_EVENT',
     'EXPENSE_PAYMENT_EVENT',
     'MORTALITY_EVENT',
+    'INVENTORY_MOVEMENT',
 ] as const;
 
 export type NotificationSourceType = (typeof NOTIFICATION_SOURCE_TYPES)[number];

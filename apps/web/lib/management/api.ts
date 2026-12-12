@@ -188,6 +188,8 @@ export const farmInventoryResponseSchema = z.object({
             item: inventoryItemSchema,
             stockOnHand: z.string(),
             stockStatus: z.enum(INVENTORY_STOCK_STATUSES),
+            usageLast30Days: z.string(),
+            suggestedRestockQuantity: z.string().nullable(),
         }),
     ),
 });

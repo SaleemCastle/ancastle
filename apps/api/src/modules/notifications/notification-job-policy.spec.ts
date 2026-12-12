@@ -50,6 +50,12 @@ describe('notification job policy', () => {
       category: NotificationCategory.POULTRY,
       permission: Permission.FLOCK_READ,
     });
+    expect(
+      notificationEventPolicy(NotificationEventType.INVENTORY_LOW_STOCK),
+    ).toEqual({
+      category: NotificationCategory.INVENTORY,
+      permission: Permission.INVENTORY_READ,
+    });
   });
 
   it('keeps action-required notifications enabled when a category is muted', () => {

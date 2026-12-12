@@ -346,6 +346,8 @@ describe('Farm inventory API (HTTP + PostgreSQL)', () => {
 
     expect(feed).toMatchObject({
       stockOnHand: '42.75',
+      usageLast30Days: '0',
+      suggestedRestockQuantity: '0',
       item: {
         id: items.feed,
         code: 'INV-000001',
@@ -387,6 +389,37 @@ describe('Farm inventory API (HTTP + PostgreSQL)', () => {
         reason: 'RECEIPT',
       },
     ]);
+  });
+
+  it('emits one low-stock notification per low-stock episode and reopens after recovery', async () => {
+    const post = (quantity: number, reason: 'ISSUE' | 'RECEIPT') =>
+      api()
+        .post(`${path()}/movements`)
+        .set('Authorization', auth())
+        .send({
+          expectedInventoryUnit: 'KG',
+          inventoryItemId: items.feed,
+          quantity,
+          reason,
+          occurredAt: new Date().toISOString(),
+        })
+        .expect(201);
+
+    await post(-20, 'ISSUE');
+    await post(-1, 'ISSUE');
+    expect(
+      await prisma.notificationOutboxEvent.count({
+        where: { eventType: 'INVENTORY_LOW_STOCK', farmId: farms.first },
+      }),
+    ).toBe(1);
+
+    await post(5, 'RECEIPT');
+    await post(-3, 'ISSUE');
+    expect(
+      await prisma.notificationOutboxEvent.count({
+        where: { eventType: 'INVENTORY_LOW_STOCK', farmId: farms.first },
+      }),
+    ).toBe(2);
   });
 
   it('rejects a movement that would produce negative stock without persisting it', async () => {

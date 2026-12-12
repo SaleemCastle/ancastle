@@ -37,6 +37,7 @@ const sourceTypeByEvent = {
     EXPENSE_PAYMENT_RECORDED: 'EXPENSE_PAYMENT_EVENT',
     EXPENSE_PAYMENT_REVERSED: 'EXPENSE_PAYMENT_EVENT',
     POULTRY_MORTALITY_RECORDED: 'MORTALITY_EVENT',
+    INVENTORY_LOW_STOCK: 'INVENTORY_MOVEMENT',
 } satisfies Record<NotificationEventType, NotificationSourceType>;
 
 const farmScopedEvents = new Set<NotificationEventType>([
@@ -47,6 +48,7 @@ const farmScopedEvents = new Set<NotificationEventType>([
     'DELIVERY_CANCELLED',
     'DELIVERY_RESCHEDULED',
     'POULTRY_MORTALITY_RECORDED',
+    'INVENTORY_LOW_STOCK',
 ]);
 const organizationScopedEvents = new Set<NotificationEventType>([
     'ORDER_CONFIRMED',
@@ -72,6 +74,7 @@ const categoryByEvent = {
     EXPENSE_PAYMENT_RECORDED: 'EXPENSES',
     EXPENSE_PAYMENT_REVERSED: 'EXPENSES',
     POULTRY_MORTALITY_RECORDED: 'POULTRY',
+    INVENTORY_LOW_STOCK: 'INVENTORY',
 } as const satisfies Record<NotificationEventType, NotificationCategory>;
 const severityByEvent = {
     ORDER_CONFIRMED: 'ACTION_REQUIRED',
@@ -90,6 +93,7 @@ const severityByEvent = {
     EXPENSE_PAYMENT_RECORDED: 'INFORMATIONAL',
     EXPENSE_PAYMENT_REVERSED: 'ACTION_REQUIRED',
     POULTRY_MORTALITY_RECORDED: 'INFORMATIONAL',
+    INVENTORY_LOW_STOCK: 'ACTION_REQUIRED',
 } as const satisfies Record<NotificationEventType, NotificationSeverity>;
 
 /** Trusted internal publisher contract; organizationId/farmId are not request authorization. */

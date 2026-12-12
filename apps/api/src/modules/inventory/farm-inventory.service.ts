@@ -68,7 +68,9 @@ export class FarmInventoryService {
     context: OrganizationContext,
     farmId: string,
   ): Promise<FarmInventoryResponse> {
-    const [items, balances] = await Promise.all([
+    const usageSince = new Date();
+    usageSince.setUTCDate(usageSince.getUTCDate() - 30);
+    const [items, balances, usageRows] = await Promise.all([
       this.prisma.inventoryItem.findMany({
         where: {
           organizationId: context.organizationId,
@@ -88,15 +90,39 @@ export class FarmInventoryService {
         orderBy: [{ code: 'asc' }, { id: 'asc' }],
       }),
       this.stock.listFarmStock(context, farmId),
+      this.prisma.inventoryMovement.groupBy({
+        by: ['inventoryItemId'],
+        where: {
+          organizationId: context.organizationId,
+          farmId,
+          reason: 'ISSUE',
+          occurredAt: { gte: usageSince },
+        },
+        _sum: { quantity: true },
+      }),
     ]);
 
     const balanceByItem = new Map(
       balances.map((balance) => [balance.inventoryItemId, balance.stockOnHand]),
     );
+    const usageByItem = new Map(
+      usageRows.map((row) => [
+        row.inventoryItemId,
+        (row._sum.quantity ?? new Prisma.Decimal(0)).negated(),
+      ]),
+    );
 
     return {
       data: items.map((item) => {
         const stockOnHand = balanceByItem.get(item.id) ?? new Prisma.Decimal(0);
+        const usageLast30Days =
+          usageByItem.get(item.id) ?? new Prisma.Decimal(0);
+        const suggestedRestockQuantity = item.lowStockThreshold
+          ? Prisma.Decimal.max(
+              new Prisma.Decimal(0),
+              item.lowStockThreshold.add(usageLast30Days).sub(stockOnHand),
+            )
+          : null;
 
         return {
           item: {
@@ -110,6 +136,9 @@ export class FarmInventoryService {
             stockOnHand,
             item.lowStockThreshold,
           ),
+          usageLast30Days: usageLast30Days.toString(),
+          suggestedRestockQuantity:
+            suggestedRestockQuantity?.toString() ?? null,
         };
       }),
     };
