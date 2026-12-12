@@ -116,7 +116,19 @@ test('schedules and partially hands over a delivery once through the real API', 
         await stopDraft.getByLabel('Delivery workflow produce scheduled quantity').fill('4');
         await composer.getByLabel('Scheduled date').fill(scheduledDate);
         await composer.getByRole('button', { name: 'Create run' }).click();
-        await expect(composer.getByRole('status')).toContainText('Delivery schedule updated.');
+        const createError = composer.getByRole('alert');
+        const createStatus = composer.getByRole('status');
+        await expect
+            .poll(
+                async () => {
+                    if (await createError.count())
+                        return `error: ${await createError.textContent()}`;
+                    if (await createStatus.count()) return await createStatus.textContent();
+                    return 'Waiting for schedule result.';
+                },
+                { timeout: 10_000 },
+            )
+            .toBe('Delivery schedule updated.');
 
         const listedRuns = await api.get(`farms/${farm.id}/delivery-runs?page=1&pageSize=100`);
         expect(listedRuns.ok()).toBe(true);
