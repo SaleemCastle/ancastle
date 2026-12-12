@@ -6,8 +6,8 @@ import {
     createDeliveryRunSchema,
     deliveryOutcomeSchema,
     deliveryRunResponseSchema,
+    orderDetailResponseSchema,
     orderListResponseSchema,
-    orderResponseSchema,
     rescheduleDeliveryRunSchema,
     deliveryRunStateSchema,
     deliveryRunExpenseLinkResponseSchema,
@@ -91,7 +91,7 @@ export async function getDeliveryOrderAction(
             throw new ManagementApiError('FORBIDDEN');
         const result = await managementApi(
             `organizations/${organization.data}/orders/${orderId.data}`,
-            orderResponseSchema,
+            orderDetailResponseSchema,
         );
         if (result.data.commercialState !== 'CONFIRMED')
             return { data: null, error: 'Only confirmed orders can be scheduled.' };
