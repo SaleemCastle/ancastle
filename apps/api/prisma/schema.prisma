@@ -1671,8 +1671,8 @@ model InventoryAlertState {
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  farm         Farm          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict)
-  item         InventoryItem @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Restrict)
+  farm         Farm          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Cascade)
+  item         InventoryItem @relation(fields: [organizationId, inventoryItemId], references: [organizationId, id], onDelete: Cascade)
 
   @@unique([organizationId, farmId, inventoryItemId])
   @@index([organizationId, isLow, updatedAt])

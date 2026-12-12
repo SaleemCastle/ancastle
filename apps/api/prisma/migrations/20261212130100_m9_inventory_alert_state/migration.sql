@@ -34,7 +34,7 @@ CREATE TABLE "inventory_alert_states" (
   "updatedAt" TIMESTAMPTZ(3) NOT NULL,
   CONSTRAINT "inventory_alert_states_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "inventory_alert_states_organizationId_farmId_inventoryItemId_key"
+CREATE UNIQUE INDEX "inventory_alert_states_organizationId_farmId_inventoryItemI_key"
   ON "inventory_alert_states"("organizationId", "farmId", "inventoryItemId");
 CREATE INDEX "inventory_alert_states_organizationId_isLow_updatedAt_idx"
   ON "inventory_alert_states"("organizationId", "isLow", "updatedAt");
@@ -42,6 +42,6 @@ ALTER TABLE "inventory_alert_states"
   ADD CONSTRAINT "inventory_alert_states_organizationId_fkey"
     FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   ADD CONSTRAINT "inventory_alert_states_organizationId_farmId_fkey"
-    FOREIGN KEY ("organizationId", "farmId") REFERENCES "farms"("organizationId", "id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY ("organizationId", "farmId") REFERENCES "farms"("organizationId", "id") ON DELETE CASCADE ON UPDATE CASCADE,
   ADD CONSTRAINT "inventory_alert_states_organizationId_inventoryItemId_fkey"
-    FOREIGN KEY ("organizationId", "inventoryItemId") REFERENCES "inventory_items"("organizationId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+    FOREIGN KEY ("organizationId", "inventoryItemId") REFERENCES "inventory_items"("organizationId", "id") ON DELETE CASCADE ON UPDATE CASCADE;

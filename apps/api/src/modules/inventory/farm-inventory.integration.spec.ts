@@ -173,6 +173,9 @@ describe('Farm inventory API (HTTP + PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    await prisma.inventoryAlertState.deleteMany({
+      where: { organizationId: { in: orgIds } },
+    });
     await prisma.inventoryMovement.deleteMany({
       where: {
         organizationId: {
@@ -405,7 +408,8 @@ describe('Farm inventory API (HTTP + PostgreSQL)', () => {
         })
         .expect(201);
 
-    await post(-20, 'ISSUE');
+    await post(50.125, 'RECEIPT');
+    await post(-26, 'ISSUE');
     await post(-1, 'ISSUE');
     expect(
       await prisma.notificationOutboxEvent.count({
@@ -414,7 +418,7 @@ describe('Farm inventory API (HTTP + PostgreSQL)', () => {
     ).toBe(1);
 
     await post(5, 'RECEIPT');
-    await post(-3, 'ISSUE');
+    await post(-4, 'ISSUE');
     expect(
       await prisma.notificationOutboxEvent.count({
         where: { eventType: 'INVENTORY_LOW_STOCK', farmId: farms.first },
