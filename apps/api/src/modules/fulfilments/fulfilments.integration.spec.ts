@@ -1087,6 +1087,132 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
     expect(reservation!.reserved.toString()).toBe('0');
   }, 20_000);
 
+  it('records failed delivery once without fulfilment or stock depletion and releases its reservation', async () => {
+    const confirmed = await order('PRODUCE', '10');
+    const line = confirmed.lines.find((item) => item.kind === 'PRODUCE')!;
+    const deliveryDriverId = staff.userId;
+    await prisma.deliveryDriver.create({
+      data: {
+        organizationId: context.organizationId,
+        userId: deliveryDriverId,
+      },
+    });
+    const initialFulfilments = await prisma.fulfilment.count({
+      where: { organizationId: context.organizationId, orderId: confirmed.id },
+    });
+    const initialIssues = await prisma.inventoryMovement.count({
+      where: {
+        organizationId: context.organizationId,
+        farmId,
+        inventoryItemId: itemId,
+        reason: 'ISSUE',
+      },
+    });
+    const run = await api()
+      .post(`${route()}/delivery-runs`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        farmId,
+        scheduledDate: '2026-12-20',
+        stops: [
+          {
+            orderId: confirmed.id,
+            method: 'DELIVERY',
+            scheduledTime: '09:30',
+            deliveryAddress: '1 Market Road',
+            deliveryInstructions: null,
+            lines: [{ orderLineId: line.id, quantity: '4', unit: 'KG' }],
+          },
+        ],
+      })
+      .expect(201);
+    const runId = run.body.data.id as string;
+    const stopId = run.body.data.stops[0].id as string;
+    const runPath = `${route()}/delivery-runs/${runId}`;
+    await api()
+      .put(`${runPath}/assignment`)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ driverId: deliveryDriverId, vehicleId: null, expectedVersion: 1 })
+      .expect(200);
+    await api()
+      .post(`${runPath}/ready`)
+      .set('Authorization', bearer(managerToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ action: 'READY', expectedVersion: 2 })
+      .expect(200);
+    await api()
+      .post(`${runPath}/dispatch`)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({ action: 'DISPATCH', expectedVersion: 3 })
+      .expect(200);
+
+    const failureKey = randomUUID();
+    const failurePath = `${runPath}/stops/${stopId}/outcome`;
+    const failurePayload = {
+      action: 'FAIL',
+      expectedVersion: 4,
+      reason: 'Recipient was unavailable',
+    };
+    const failed = await api()
+      .post(failurePath)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', failureKey)
+      .send(failurePayload)
+      .expect(200);
+    const replay = await api()
+      .post(failurePath)
+      .set('Authorization', bearer(staffToken))
+      .set('Idempotency-Key', failureKey)
+      .send(failurePayload)
+      .expect(200);
+    expect(failed.body.data).toMatchObject({
+      id: runId,
+      status: 'FAILED',
+      version: 5,
+      stops: [{ status: 'FAILED', lines: [{ deliveredQuantity: '0' }] }],
+    });
+    expect(replay.body.data).toMatchObject({
+      id: runId,
+      status: 'FAILED',
+      version: 5,
+    });
+    expect(
+      await prisma.fulfilment.count({
+        where: {
+          organizationId: context.organizationId,
+          orderId: confirmed.id,
+        },
+      }),
+    ).toBe(initialFulfilments);
+    expect(
+      await prisma.inventoryMovement.count({
+        where: {
+          organizationId: context.organizationId,
+          farmId,
+          inventoryItemId: itemId,
+          reason: 'ISSUE',
+        },
+      }),
+    ).toBe(initialIssues);
+    const [reservation] = await prisma.$queryRaw<
+      Array<{ reserved: Prisma.Decimal }>
+    >`SELECT delivery_active_reservations(${context.organizationId}::uuid, ${line.id}::uuid) AS reserved`;
+    expect(reservation!.reserved.toString()).toBe('0');
+    const events = await api()
+      .get(`${runPath}/events?page=1&pageSize=20`)
+      .set('Authorization', bearer(staffToken))
+      .expect(200);
+    expect(
+      events.body.data.filter(
+        (event: { stopId: string | null; action: string }) =>
+          event.stopId === stopId && event.action === 'FAIL',
+      ),
+    ).toHaveLength(1);
+  }, 20_000);
+
   it('fulfils one order at two farms and redacts all sources from commercial reads', async () => {
     const o = await order('MIXED');
     const sharedKey = randomUUID();
