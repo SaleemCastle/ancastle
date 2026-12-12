@@ -57,6 +57,7 @@ export function DeliveryStopOutcome({
             <input type="hidden" name="farm" value={farmId} />
             <input type="hidden" name="runId" value={run.id} />
             <input type="hidden" name="stopId" value={stopId} />
+            <input type="hidden" name="expectedVersion" value={run.version} />
             <input type="hidden" name="idempotencyKey" value={key} />
             <h4 className="font-medium">Record customer handover</h4>
             <p className="text-sm text-muted-foreground">
