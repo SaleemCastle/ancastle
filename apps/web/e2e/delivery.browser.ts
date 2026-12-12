@@ -156,7 +156,13 @@ test('schedules and partially hands over a delivery once through the real API', 
         await expect(page.getByLabel('New delivery date')).toHaveValue(rescheduledDate);
 
         await page.getByRole('button', { name: 'Mark ready' }).click();
-        await expect(page.getByRole('status').last()).toContainText('Delivery schedule updated.');
+        await expect
+            .poll(async () => {
+                const response = await api.get(`farms/${farm.id}/delivery-runs/${run.id}`);
+                if (!response.ok()) return `HTTP ${response.status()}`;
+                return ((await response.json()).data as DeliveryRun).status;
+            })
+            .toBe('READY');
         await page.reload();
         await expect(page.getByRole('button', { name: 'Dispatch run' })).toBeVisible();
 
