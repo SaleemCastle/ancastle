@@ -314,35 +314,33 @@ datasource: {url: process.env.DATABASE_URL}});`,
         unit: 'KG',
       },
     });
-    const flockData = {
-      name: 'Birds',
-      startingBirdCount: 100,
-      placementDate: at,
+    const createFlock = async (
+      organizationId: string,
+      farmId: string,
+      code: string,
+    ) => {
+      const [flock] = await tx.$queryRaw<{ id: string; code: string }[]>`
+        INSERT INTO flocks (
+          id, "organizationId", "farmId", code, name, "birdType",
+          "placementDate", "startingBirdCount", "expectedMaturityDate", notes,
+          "isActive", "createdAt", "updatedAt"
+        ) VALUES (
+          ${randomUUID()}::uuid, ${organizationId}::uuid, ${farmId}::uuid,
+          ${code}, 'Birds', NULL, ${at}::date, 100, NULL, NULL, TRUE,
+          CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        )
+        RETURNING id, code
+      `;
+      if (!flock) throw new Error('Flock fixture was not created');
+      return flock;
     };
-    const flock = await tx.flock.create({
-      data: {
-        ...flockData,
-        organizationId: org.id,
-        farmId: farm.id,
-        code: 'FLK-1',
-      },
-    });
-    const otherFlock = await tx.flock.create({
-      data: {
-        ...flockData,
-        organizationId: org.id,
-        farmId: otherFarm.id,
-        code: 'FLK-2',
-      },
-    });
-    const foreignFlock = await tx.flock.create({
-      data: {
-        ...flockData,
-        organizationId: foreignOrg.id,
-        farmId: foreignFarm.id,
-        code: 'FLK-1',
-      },
-    });
+    const flock = await createFlock(org.id, farm.id, 'FLK-1');
+    const otherFlock = await createFlock(org.id, otherFarm.id, 'FLK-2');
+    const foreignFlock = await createFlock(
+      foreignOrg.id,
+      foreignFarm.id,
+      'FLK-1',
+    );
     const product = await tx.salesProduct.create({
       data: {
         organizationId: org.id,
