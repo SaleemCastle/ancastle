@@ -4,3 +4,5 @@ workflows:
           collection: ../postman/collections/Expense Categories
         - spec: ../postman/specs/delivery-directory.yaml
           collection: ../postman/collections/Delivery Scheduling
+        - spec: ../postman/specs/notifications.yaml
+          collection: ../postman/collections/Notifications

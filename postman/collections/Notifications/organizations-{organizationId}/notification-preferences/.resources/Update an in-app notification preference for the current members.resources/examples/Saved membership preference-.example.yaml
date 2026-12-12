@@ -1,0 +1,42 @@
+$kind: http-example
+name: Saved membership preference.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notification-preferences/:category'
+    method: PATCH
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+        - key: category
+          value: POULTRY
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: |-
+            {
+              "inAppEnabled": true
+            }
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "category": "POULTRY",
+                "inAppEnabled": true,
+                "updatedAt": "2000-09-26T07:57:11.149Z"
+              }
+            }
+order: 1000

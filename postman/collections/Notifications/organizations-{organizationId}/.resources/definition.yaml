@@ -1,0 +1,3 @@
+$kind: collection
+name: organizations/{organizationId}
+order: 1000

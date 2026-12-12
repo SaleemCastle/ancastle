@@ -1,0 +1,26 @@
+$kind: http-example
+name: The active membership cannot access this organization.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/notifications/read'
+    method: POST
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+    pathVariables:
+        - key: organizationId
+          value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+          disabled: false
+          description: '(Required) '
+    body:
+        type: json
+        content: '{}'
+response:
+    statusCode: 403
+    statusText: Forbidden
+    headers:
+        Content-Type: text/plain
+    body:
+        type: text
+        content: ''
+order: 4000

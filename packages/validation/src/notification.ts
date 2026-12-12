@@ -16,6 +16,7 @@ import {
 } from '@ancastle/types';
 import { z } from 'zod';
 import { resourceIdSchema } from './organization-farm.js';
+import { paginationMetaSchema, paginationQuerySchema } from './pagination.js';
 
 const instantSchema = z.iso.datetime({ offset: true });
 
@@ -192,16 +193,58 @@ export const notificationSchema = z
         }
     }) satisfies z.ZodType<Notification>;
 
+export const notificationQuerySchema = paginationQuerySchema
+    .extend({
+        unreadOnly: z
+            .enum(['true', 'false'])
+            .default('false')
+            .transform((value) => value === 'true'),
+        category: z.enum(NOTIFICATION_CATEGORIES).optional(),
+    })
+    .strict();
+
+export type NotificationQuery = z.infer<typeof notificationQuerySchema>;
+
+export const notificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
+
+export const notificationListResponseSchema = z
+    .object({
+        data: z.array(notificationSchema),
+        meta: paginationMetaSchema,
+    })
+    .strict();
+
+export const notificationUnreadCountResponseSchema = z
+    .object({
+        data: z.object({ unreadCount: z.number().int().nonnegative() }).strict(),
+    })
+    .strict();
+
+export const notificationBulkReadResponseSchema = z
+    .object({
+        data: z.object({ updatedCount: z.number().int().nonnegative() }).strict(),
+    })
+    .strict();
+
+export const notificationReadCommandSchema = z.object({}).strict();
+
 export const notificationPreferenceSchema = z
     .object({
         category: z.enum(NOTIFICATION_CATEGORIES),
         inAppEnabled: z.boolean(),
-        updatedAt: instantSchema,
+        updatedAt: instantSchema.nullable(),
     })
     .strict() satisfies z.ZodType<NotificationPreference>;
 
+export const notificationPreferenceListResponseSchema = z
+    .object({
+        data: z.array(notificationPreferenceSchema),
+    })
+    .strict();
+
 /** Missing preference rows use the approved default: enabled. */
 export const updateNotificationPreferenceSchema = z.object({ inAppEnabled: z.boolean() }).strict();
+export type UpdateNotificationPreferenceInput = z.infer<typeof updateNotificationPreferenceSchema>;
 
 export const notificationJobSchema = z
     .object({

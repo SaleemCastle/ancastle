@@ -1,0 +1,14 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/organizations/:organizationId/notifications/unread-count'
+method: GET
+headers:
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: 287e6e95-e385-480d-bb43-ecb2d2437fb0
+      disabled: false
+      description: '(Required) '
+settings: {}
+examples: ./.resources/Count accessible unread notifications.resources/examples
+order: 2000
