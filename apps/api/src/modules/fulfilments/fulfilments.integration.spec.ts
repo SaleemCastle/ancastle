@@ -619,25 +619,35 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       amount: string,
       attribution: 'FARM' | 'SHARED_UNALLOCATED',
     ) =>
-      prisma.expense.create({
-        data: {
-          organizationId: context.organizationId,
-          farmId: attribution === 'FARM' ? farmId : null,
+      api()
+        .post(`/api/organizations/${context.organizationId}/expenses`)
+        .set('Authorization', bearer(adminToken))
+        .set('Idempotency-Key', randomUUID())
+        .send({
           categoryId: expenseCategory.id,
-          recordedByMembershipId: context.membershipId,
-          attribution,
-          status: 'POSTED',
-          occurredOn: new Date('2026-12-20T00:00:00.000Z'),
-          amount: new Prisma.Decimal(amount),
+          occurredOn: '2026-12-20',
+          amount,
           description: 'Existing delivery operating cost',
-          events: {
-            create: {
-              actorMembershipId: context.membershipId,
-              type: 'POSTED',
-            },
-          },
-        },
-      });
+          attribution:
+            attribution === 'FARM'
+              ? { scope: 'FARM', farmId }
+              : { scope: 'SHARED_UNALLOCATED' },
+        })
+        .expect(201)
+        .then(async ({ body }) => {
+          const expenseId = body.data.id as string;
+          await api()
+            .post(
+              `/api/organizations/${context.organizationId}/expenses/${expenseId}/post`,
+            )
+            .set('Authorization', bearer(adminToken))
+            .set('Idempotency-Key', randomUUID())
+            .send({})
+            .expect(201);
+          return prisma.expense.findUniqueOrThrow({
+            where: { id: expenseId },
+          });
+        });
     const [runExpense, secondRunExpense, sharedExpense] = await Promise.all([
       createPostedExpense('10.25', 'FARM'),
       createPostedExpense('0.10', 'FARM'),
