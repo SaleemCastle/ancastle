@@ -154,12 +154,18 @@ test('schedules and partially hands over a delivery once through the real API', 
         await page.getByRole('button', { name: 'Mark ready' }).click();
         await expect(page.getByRole('status').last()).toContainText('Delivery schedule updated.');
 
+        const readyResponse = await api.get(`farms/${farm.id}/delivery-runs/${run.id}`);
+        expect(readyResponse.ok()).toBe(true);
+        const readyRun = (await readyResponse.json()).data as DeliveryRun;
+        expect(readyRun.status).toBe('READY');
+
         const dispatchKey = randomUUID();
         const dispatchPath = `farms/${farm.id}/delivery-runs/${run.id}/dispatch`;
-        const dispatchBody = { action: 'DISPATCH', expectedVersion: 4 };
+        const dispatchBody = { action: 'DISPATCH', expectedVersion: readyRun.version };
         const dispatch = await api.post(dispatchPath, dispatchBody, dispatchKey);
-        expect(dispatch.status()).toBe(200);
-        const dispatched = (await dispatch.json()).data as DeliveryRun;
+        const dispatchResult = await dispatch.json();
+        expect(dispatch.status(), JSON.stringify(dispatchResult)).toBe(200);
+        const dispatched = dispatchResult.data as DeliveryRun;
         const replay = await api.post(dispatchPath, dispatchBody, dispatchKey);
         expect(replay.status()).toBe(200);
         expect((await replay.json()).data).toMatchObject({
