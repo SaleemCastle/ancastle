@@ -195,7 +195,7 @@ test('schedules and partially hands over a delivery once through the real API', 
             .locator('form')
             .filter({ has: page.getByRole('heading', { name: 'Record customer handover' }) });
         await handover.getByLabel('Outcome').selectOption('PARTIAL');
-        await handover.getByLabel('Delivery workflow produce scheduled quantity').fill('1.25');
+        await handover.locator(`input[name="quantity-${order.lines[0]!.id}"]`).fill('1.25');
         await handover.getByLabel('Recipient response').selectOption('ACKNOWLEDGED');
         await handover
             .locator('textarea[name="reason"]')
