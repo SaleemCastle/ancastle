@@ -297,7 +297,7 @@ export function DeliveryRunComposer({
                         {state.success}
                     </p>
                 )}
-                <Button disabled={pending || stops.length === 0}>
+                <Button type="submit" disabled={pending || stops.length === 0}>
                     {pending ? 'Creating…' : 'Create run'}
                 </Button>
             </form>

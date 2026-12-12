@@ -151,7 +151,7 @@ export function DeliveryStopOutcome({
                     {state.success}
                 </p>
             )}
-            <Button size="sm" disabled={pending}>
+            <Button type="submit" size="sm" disabled={pending}>
                 {pending ? 'Saving…' : 'Record outcome'}
             </Button>
         </form>
