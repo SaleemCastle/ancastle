@@ -349,7 +349,10 @@ async function createNotification(
       organizationId: input.organizationId,
       farmId: input.farmId,
       eventType: input.eventType,
-      severity: NotificationSeverity.INFORMATIONAL,
+      severity:
+        input.eventType === NotificationEventType.ORDER_CONFIRMED
+          ? NotificationSeverity.ACTION_REQUIRED
+          : NotificationSeverity.INFORMATIONAL,
       sourceType: input.sourceType,
       sourceId,
       deduplicationKey: randomUUID(),
