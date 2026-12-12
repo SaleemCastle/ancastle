@@ -147,7 +147,7 @@ test('schedules and partially hands over a delivery once through the real API', 
         await page.getByRole('button', { name: 'Save assignment' }).click();
         await expect(page.getByRole('status').last()).toContainText('Delivery schedule updated.');
         await page.reload();
-        await expect(page.getByText('Delivery workflow driver')).toBeVisible();
+        await expect(page.getByText('Assigned: Delivery workflow driver')).toBeVisible();
 
         await page.getByLabel('New delivery date').fill(rescheduledDate);
         await page.getByRole('button', { name: 'Reschedule' }).click();
