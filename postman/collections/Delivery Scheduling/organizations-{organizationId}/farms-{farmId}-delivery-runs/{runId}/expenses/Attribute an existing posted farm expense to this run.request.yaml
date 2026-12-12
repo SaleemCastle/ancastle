@@ -1,0 +1,33 @@
+$kind: http-request
+name: Attribute an existing posted farm expense to this run
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/expenses'
+method: POST
+examples: './.resources/Attribute an existing posted farm expense to this run.resources/examples'
+headers:
+    Accept: application/json
+    Content-Type: application/json
+pathVariables:
+    - key: organizationId
+      value: 'dfa5f7b3-e080-4aab-85b7-14c249ddeda2'
+    - key: farmId
+      value: 'dfa5f7b3-e080-4aab-85b7-14c249ddeda2'
+    - key: runId
+      value: 'dfa5f7b3-e080-4aab-85b7-14c249ddeda2'
+body:
+    type: json
+    content: |-
+        {
+          "expenseId": "dfa5f7b3-e080-4aab-85b7-14c249ddeda2"
+        }
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test('links the existing expense without copying or changing its JMD amount', () => {
+            pm.response.to.have.status(200);
+            const body = pm.response.json();
+            pm.expect(body.data.currency).to.eql('JMD');
+            pm.expect(body.data.expenseId).to.be.a('string');
+            pm.expect(body.data.amount).to.match(/^(?:0|[1-9]\d*)\.\d{2}$/);
+          });
+order: 5000

@@ -5,6 +5,7 @@ import type {
   DeliveryEventListResponse,
   DeliveryRun as DeliveryRunDto,
   DeliveryRunListResponse,
+  DeliveryRunExpense,
 } from '@ancastle/types';
 import {
   assignDeliveryRunSchema,
@@ -14,6 +15,7 @@ import {
   deliveryEventQuerySchema,
   deliveryRunQuerySchema,
   deliveryRunSchema,
+  linkDeliveryRunExpenseSchema,
   deliveryRunStateSchema,
   rescheduleDeliveryRunSchema,
   resourceIdSchema,
@@ -26,6 +28,7 @@ import {
   type DeliveryRunStateInputType,
   type RescheduleDeliveryRunInputType,
   type DeliveryTransitionInputType,
+  type LinkDeliveryRunExpenseInputType,
 } from '@ancastle/validation';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -54,6 +57,12 @@ const includeRun = {
   },
 } satisfies Prisma.DeliveryRunInclude;
 type RunRecord = Prisma.DeliveryRunGetPayload<{ include: typeof includeRun }>;
+const includeExpenseLink = {
+  expense: { include: { category: true } },
+} satisfies Prisma.DeliveryRunExpenseLinkInclude;
+type RunExpenseLinkRecord = Prisma.DeliveryRunExpenseLinkGetPayload<{
+  include: typeof includeExpenseLink;
+}>;
 const Decimal = Prisma.Decimal.clone({ precision: 40 });
 const fail = (code: string, message: string, status = 409) =>
   new BusinessException(code, message, status);
@@ -70,6 +79,13 @@ const hash = (operation: string, input: unknown) =>
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const localDate = (value: Date) => value.toISOString().slice(0, 10);
 const canonicalId = (value: string) => value.toLowerCase();
+function jmdCents(value: Prisma.Decimal): bigint {
+  const [whole, fraction = '00'] = value.toFixed(2).split('.');
+  return BigInt(whole!) * BigInt(100) + BigInt(fraction);
+}
+function formatJmdCents(value: bigint): string {
+  return `${value / BigInt(100)}.${String(value % BigInt(100)).padStart(2, '0')}`;
+}
 
 function project(record: RunRecord): DeliveryRunDto {
   return deliveryRunSchema.parse({
@@ -103,6 +119,20 @@ function project(record: RunRecord): DeliveryRunDto {
   });
 }
 
+function projectRunExpense(link: RunExpenseLinkRecord) {
+  return {
+    expenseId: link.expense.id,
+    categoryId: link.expense.categoryId,
+    categoryName: link.expense.category.name,
+    occurredOn: localDate(link.expense.occurredOn),
+    amount: link.expense.amount.toFixed(2),
+    currency: 'JMD' as const,
+    description: link.expense.description,
+    linkedByMembershipId: link.linkedByMembershipId,
+    linkedAt: link.createdAt.toISOString(),
+  };
+}
+
 @Injectable()
 export class DeliveryRunsService {
   constructor(
@@ -111,6 +141,165 @@ export class DeliveryRunsService {
     private readonly authorization: AuthorizationService,
     private readonly fulfilments: FulfilmentsService,
   ) {}
+
+  async listRunExpenses(
+    context: OrganizationContext,
+    farmId: string,
+    runId: string,
+  ) {
+    farmId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(farmId),
+    );
+    runId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(runId),
+    );
+    const run = await this.prisma.deliveryRun.findFirst({
+      where: {
+        id: runId,
+        organizationId: context.organizationId,
+        farmId,
+        farm: this.farms.farmWhere(context),
+      },
+      select: { id: true },
+    });
+    if (!run) throw missing();
+    const links = await this.prisma.deliveryRunExpenseLink.findMany({
+      where: {
+        organizationId: context.organizationId,
+        farmId,
+        deliveryRunId: run.id,
+        expense: { status: 'POSTED', attribution: 'FARM' },
+      },
+      include: includeExpenseLink,
+      orderBy: [{ createdAt: 'asc' }, { expenseId: 'asc' }],
+    });
+    let total = BigInt(0);
+    for (const link of links) total += jmdCents(link.expense.amount);
+    return {
+      runId: run.id,
+      currency: 'JMD' as const,
+      total: formatJmdCents(total),
+      expenses: links.map(projectRunExpense),
+    };
+  }
+
+  async linkRunExpense(
+    context: OrganizationContext,
+    farmId: string,
+    runId: string,
+    raw: LinkDeliveryRunExpenseInputType,
+  ): Promise<DeliveryRunExpense> {
+    const input = new ZodValidationPipe(linkDeliveryRunExpenseSchema).transform(
+      raw,
+    );
+    farmId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(farmId),
+    );
+    runId = canonicalId(
+      new ZodValidationPipe(resourceIdSchema).transform(runId),
+    );
+    const expenseId = canonicalId(input.expenseId);
+    const membership = await this.prisma.organizationMembership.findFirst({
+      where: {
+        id: context.membershipId,
+        organizationId: context.organizationId,
+        userId: context.userId,
+        role: context.role,
+        isActive: true,
+      },
+      select: { role: true },
+    });
+    if (
+      !membership ||
+      !this.authorization.hasAllPermissions(membership.role, [
+        Permission.DELIVERY_DIRECTORY_MANAGE,
+        Permission.EXPENSE_MANAGE,
+      ])
+    )
+      throw forbidden();
+
+    return this.prisma
+      .$transaction(async (tx) => {
+        const run = await tx.deliveryRun.findFirst({
+          where: {
+            id: runId,
+            organizationId: context.organizationId,
+            farmId,
+            farm: this.farms.farmWhere(context),
+          },
+          select: { id: true },
+        });
+        if (!run) throw missing();
+        const expense = await tx.expense.findFirst({
+          where: {
+            id: expenseId,
+            organizationId: context.organizationId,
+            farmId,
+            status: 'POSTED',
+            attribution: 'FARM',
+          },
+          select: { id: true },
+        });
+        if (!expense)
+          throw fail(
+            'EXPENSE_NOT_ELIGIBLE',
+            'Posted farm expense was not found',
+            404,
+          );
+        const existing = await tx.deliveryRunExpenseLink.findUnique({
+          where: {
+            organizationId_expenseId: {
+              organizationId: context.organizationId,
+              expenseId,
+            },
+          },
+          include: includeExpenseLink,
+        });
+        if (existing) {
+          if (existing.deliveryRunId !== run.id)
+            throw fail(
+              'EXPENSE_ALREADY_ATTRIBUTED',
+              'Expense is already attributed to another delivery run',
+            );
+          return projectRunExpense(existing);
+        }
+        const link = await tx.deliveryRunExpenseLink.create({
+          data: {
+            organizationId: context.organizationId,
+            farmId,
+            expenseId,
+            deliveryRunId: run.id,
+            linkedByMembershipId: context.membershipId,
+          },
+          include: includeExpenseLink,
+        });
+        return projectRunExpense(link);
+      })
+      .catch(async (error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          const existing = await this.prisma.deliveryRunExpenseLink.findUnique({
+            where: {
+              organizationId_expenseId: {
+                organizationId: context.organizationId,
+                expenseId,
+              },
+            },
+            include: includeExpenseLink,
+          });
+          if (existing?.deliveryRunId === runId)
+            return projectRunExpense(existing);
+          if (existing)
+            throw fail(
+              'EXPENSE_ALREADY_ATTRIBUTED',
+              'Expense is already attributed to another delivery run',
+            );
+        }
+        throw error;
+      });
+  }
 
   async list(
     context: OrganizationContext,

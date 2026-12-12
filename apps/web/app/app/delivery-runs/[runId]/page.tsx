@@ -9,6 +9,7 @@ import {
     deliveryRunResponseSchema,
     deliveryVehicleListResponseSchema,
     orderResponseSchema,
+    deliveryRunExpensesResponseSchema,
 } from '@ancastle/validation';
 import { ManagementPage } from '@/components/management/page';
 import { ManagementApiError, managementApi } from '@/lib/management/api';
@@ -16,6 +17,7 @@ import { applicationHref, type ApplicationSearch } from '@/lib/application/selec
 import { subtractDeliveryQuantity } from '@/lib/management/delivery-quantity';
 import { DeliveryRunControls } from '../delivery-run-controls';
 import { DeliveryStopOutcome } from '../delivery-stop-outcome';
+import { linkDeliveryRunExpenseAction } from '../actions';
 
 const flockOptionsSchema = z.object({
     data: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string() })),
@@ -52,25 +54,33 @@ export default async function DeliveryRunDetailPage({
                 if (!current.permissions.includes('delivery-directory:read'))
                     throw new ManagementApiError('FORBIDDEN');
                 const base = `organizations/${current.organization.id}/farms/${farm.id}/delivery-runs`;
-                const [runResult, eventResult, drivers, vehicles] = await Promise.all([
-                    managementApi(`${base}/${runId.data}`, deliveryRunResponseSchema),
-                    managementApi(
-                        `${base}/${runId.data}/events?page=1&pageSize=100`,
-                        deliveryEventListResponseSchema,
-                    ),
-                    current.permissions.includes('delivery-directory:manage')
-                        ? managementApi(
-                              `organizations/${current.organization.id}/delivery-drivers?page=1&pageSize=100`,
-                              deliveryDriverListResponseSchema,
-                          )
-                        : Promise.resolve(null),
-                    current.permissions.includes('delivery-directory:manage')
-                        ? managementApi(
-                              `organizations/${current.organization.id}/delivery-vehicles?page=1&pageSize=100`,
-                              deliveryVehicleListResponseSchema,
-                          )
-                        : Promise.resolve(null),
-                ]);
+                const canReadExpenses = current.permissions.includes('expense:read');
+                const [runResult, eventResult, drivers, vehicles, expenseResult] =
+                    await Promise.all([
+                        managementApi(`${base}/${runId.data}`, deliveryRunResponseSchema),
+                        managementApi(
+                            `${base}/${runId.data}/events?page=1&pageSize=100`,
+                            deliveryEventListResponseSchema,
+                        ),
+                        current.permissions.includes('delivery-directory:manage')
+                            ? managementApi(
+                                  `organizations/${current.organization.id}/delivery-drivers?page=1&pageSize=100`,
+                                  deliveryDriverListResponseSchema,
+                              )
+                            : Promise.resolve(null),
+                        current.permissions.includes('delivery-directory:manage')
+                            ? managementApi(
+                                  `organizations/${current.organization.id}/delivery-vehicles?page=1&pageSize=100`,
+                                  deliveryVehicleListResponseSchema,
+                              )
+                            : Promise.resolve(null),
+                        canReadExpenses
+                            ? managementApi(
+                                  `${base}/${runId.data}/expenses`,
+                                  deliveryRunExpensesResponseSchema,
+                              )
+                            : Promise.resolve(null),
+                    ]);
                 const run = runResult.data;
                 const orders = current.permissions.includes('order:read')
                     ? await Promise.all(
@@ -105,6 +115,7 @@ export default async function DeliveryRunDetailPage({
                 const statusLabel = run.status.replaceAll('_', ' ');
                 const canManage = current.permissions.includes('delivery-directory:manage');
                 const canExecute = current.permissions.includes('delivery:execute');
+                const canLinkExpense = canManage && current.permissions.includes('expense:manage');
                 return (
                     <div className="space-y-6">
                         <Link
@@ -267,6 +278,70 @@ export default async function DeliveryRunDetailPage({
                                 );
                             })}
                         </section>
+                        {canReadExpenses && (
+                            <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+                                <div>
+                                    <h2 className="font-semibold">Attributed delivery expenses</h2>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        Existing posted farm expenses only. Shared unallocated
+                                        expenses stay unallocated; linking does not create a second
+                                        expense or change customer fees.
+                                    </p>
+                                </div>
+                                <p className="text-sm">
+                                    Run cost · JMD {expenseResult?.data.total ?? '0.00'}
+                                </p>
+                                {expenseResult?.data.expenses.length ? (
+                                    <ul className="space-y-2 text-sm">
+                                        {expenseResult.data.expenses.map((expense) => (
+                                            <li
+                                                key={expense.expenseId}
+                                                className="flex flex-wrap justify-between gap-2 border-t pt-2"
+                                            >
+                                                <span>
+                                                    {expense.occurredOn} · {expense.categoryName} ·{' '}
+                                                    {expense.description}
+                                                </span>
+                                                <span>JMD {expense.amount}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">
+                                        No posted expenses are attributed to this run.
+                                    </p>
+                                )}
+                                {canLinkExpense && (
+                                    <form
+                                        action={linkDeliveryRunExpenseAction}
+                                        className="flex flex-wrap items-end gap-3 border-t pt-3"
+                                    >
+                                        <input
+                                            type="hidden"
+                                            name="organization"
+                                            value={current.organization.id}
+                                        />
+                                        <input type="hidden" name="farm" value={farm.id} />
+                                        <input type="hidden" name="runId" value={run.id} />
+                                        <label className="min-w-64 flex-1 space-y-1 text-sm">
+                                            Posted farm expense ID
+                                            <input
+                                                className="block h-10 w-full rounded-md border bg-background px-3"
+                                                name="expenseId"
+                                                required
+                                                pattern="[0-9a-fA-F-]{36}"
+                                            />
+                                        </label>
+                                        <button
+                                            className="h-10 rounded-md bg-primary px-4 text-sm text-primary-foreground"
+                                            type="submit"
+                                        >
+                                            Attribute expense
+                                        </button>
+                                    </form>
+                                )}
+                            </section>
+                        )}
                         {(canManage || canExecute) && (
                             <DeliveryRunControls
                                 organizationId={current.organization.id}

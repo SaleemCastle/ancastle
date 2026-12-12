@@ -1,0 +1,25 @@
+$kind: http-request
+name: List posted farm expenses attributed to this run
+url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/delivery-runs/:runId/expenses'
+method: GET
+headers:
+    Accept: application/json
+pathVariables:
+    - key: organizationId
+      value: 'dfa5f7b3-e080-4aab-85b7-14c249ddeda2'
+    - key: farmId
+      value: 'dfa5f7b3-e080-4aab-85b7-14c249ddeda2'
+    - key: runId
+      value: 'dfa5f7b3-e080-4aab-85b7-14c249ddeda2'
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test('returns exact JMD run costs', () => {
+            pm.response.to.have.status(200);
+            const body = pm.response.json();
+            pm.expect(body.data.currency).to.eql('JMD');
+            pm.expect(body.data.total).to.match(/^(?:0|[1-9]\d*)\.\d{2}$/);
+            pm.expect(body.data.expenses).to.be.an('array');
+          });
+order: 4000

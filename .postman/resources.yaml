@@ -1,8 +1,10 @@
 localResources:
     collections:
+        - ../postman/collections/Delivery Scheduling
         - ../postman/collections/Expense Categories
         - ../postman/collections/Expense Cost Provenance
     specs:
+        - ../postman/specs/delivery-directory.yaml
         - ../postman/specs/expense-categories.yaml
         - ../postman/specs/expenses.yaml
 workspace:

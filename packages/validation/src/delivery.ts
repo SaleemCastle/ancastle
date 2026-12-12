@@ -23,6 +23,9 @@ import {
     type CreateDeliveryVehicleInput,
     type UpdateDeliveryVehicleInput,
     type DeliveryVehicleQuery,
+    type DeliveryRunExpense,
+    type DeliveryRunExpensesResponse,
+    type DeliveryRunExpenseLinkResponse,
 } from '@ancastle/types';
 import { z } from 'zod';
 import { idempotencyKeySchema, poultrySalesQuantitySchema, salesQuantitySchema } from './sales.js';
@@ -368,6 +371,36 @@ const collection = <T extends z.ZodType>(schema: T) =>
 const resource = <T extends z.ZodType>(schema: T) => z.object({ data: schema }).strict();
 export const deliveryRunResponseSchema = resource(deliveryRunSchema);
 export const deliveryRunListResponseSchema = collection(deliveryRunSchema);
+const exactJmdAmount = z.string().regex(/^(?:0|[1-9]\d*)\.\d{2}$/);
+export const linkDeliveryRunExpenseSchema = z.object({ expenseId: id }).strict();
+export const deliveryRunExpenseSchema = z
+    .object({
+        expenseId: id,
+        categoryId: id,
+        categoryName: z.string().min(1),
+        occurredOn: jamaicaDate,
+        amount: exactJmdAmount,
+        currency: z.literal('JMD'),
+        description: z.string(),
+        linkedByMembershipId: id,
+        linkedAt: z.iso.datetime({ offset: true }),
+    })
+    .strict() satisfies z.ZodType<DeliveryRunExpense>;
+export const deliveryRunExpenseLinkResponseSchema = resource(
+    deliveryRunExpenseSchema,
+) satisfies z.ZodType<DeliveryRunExpenseLinkResponse>;
+export const deliveryRunExpensesResponseSchema = z
+    .object({
+        data: z
+            .object({
+                runId: id,
+                currency: z.literal('JMD'),
+                total: exactJmdAmount,
+                expenses: z.array(deliveryRunExpenseSchema),
+            })
+            .strict(),
+    })
+    .strict() satisfies z.ZodType<DeliveryRunExpensesResponse>;
 export const deliveryEventListResponseSchema = collection(deliveryEventSchema);
 
 const directoryQuery = paginationQuerySchema.extend({
@@ -464,6 +497,7 @@ export const deliveryVehicleListResponseSchema = collection(deliveryVehicleSchem
 
 export type DeliveryQuantityLineInput = z.infer<typeof deliveryQuantityLineSchema>;
 export type DeliveryRunQuery = z.infer<typeof deliveryRunQuerySchema>;
+export type LinkDeliveryRunExpenseInputType = z.infer<typeof linkDeliveryRunExpenseSchema>;
 export type DeliveryEventQuery = z.infer<typeof deliveryEventQuerySchema>;
 export type RescheduleDeliveryRunInputType = z.infer<typeof rescheduleDeliveryRunSchema>;
 export type CreateDeliveryRunInputType = z.infer<typeof createDeliveryRunSchema>;

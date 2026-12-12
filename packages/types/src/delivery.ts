@@ -183,6 +183,28 @@ export type DeliveryRunResponse = ApiResponse<DeliveryRun>;
 export type DeliveryRunListResponse = PaginatedResponse<DeliveryRun>;
 export type DeliveryEventListResponse = PaginatedResponse<DeliveryEvent>;
 
+export interface DeliveryRunExpense {
+    expenseId: string;
+    categoryId: string;
+    categoryName: string;
+    occurredOn: string;
+    amount: string;
+    currency: 'JMD';
+    description: string;
+    linkedByMembershipId: string;
+    linkedAt: string;
+}
+
+export interface DeliveryRunExpensesResponse {
+    data: {
+        runId: string;
+        currency: 'JMD';
+        total: string;
+        expenses: DeliveryRunExpense[];
+    };
+}
+export type DeliveryRunExpenseLinkResponse = ApiResponse<DeliveryRunExpense>;
+
 export interface DeliveryDriver {
     userId: string;
     displayName: string | null;

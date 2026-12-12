@@ -31,6 +31,7 @@ import { FulfilmentActivationService } from './fulfilment-activation.service.js'
 import { FulfilmentsModule } from './fulfilments.module.js';
 import { FulfilmentsService } from './fulfilments.service.js';
 import { InvoicesModule } from '../invoices/invoices.module.js';
+import { ExpensesModule } from '../expenses/expenses.module.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { PaymentsService } from '../payments/payments.service.js';
@@ -379,6 +380,7 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
         CustomersModule,
         InvoicesModule,
         PaymentsModule,
+        ExpensesModule,
       ],
     })
       .overrideProvider(PrismaService)
@@ -609,6 +611,160 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
       .set('Idempotency-Key', key)
       .send(payload)
       .expect(201);
+    const expenseCategory = await prisma.expenseCategory.create({
+      data: {
+        organizationId: context.organizationId,
+        name: `Run costs ${randomUUID()}`,
+      },
+    });
+    const createPostedExpense = (
+      amount: string,
+      attribution: 'FARM' | 'SHARED_UNALLOCATED',
+    ) =>
+      api()
+        .post(`/api/organizations/${context.organizationId}/expenses`)
+        .set('Authorization', bearer(adminToken))
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          categoryId: expenseCategory.id,
+          occurredOn: '2026-12-20',
+          amount,
+          description: 'Existing delivery operating cost',
+          attribution:
+            attribution === 'FARM'
+              ? { scope: 'FARM', farmId }
+              : { scope: 'SHARED_UNALLOCATED' },
+        })
+        .expect(201)
+        .then(async ({ body }) => {
+          const expenseId = body.data.id as string;
+          await api()
+            .post(
+              `/api/organizations/${context.organizationId}/expenses/${expenseId}/post`,
+            )
+            .set('Authorization', bearer(adminToken))
+            .set('Idempotency-Key', randomUUID())
+            .send({})
+            .expect(201);
+          return prisma.expense.findUniqueOrThrow({
+            where: { id: expenseId },
+          });
+        });
+    const [runExpense, secondRunExpense, sharedExpense] = await Promise.all([
+      createPostedExpense('10.25', 'FARM'),
+      createPostedExpense('0.10', 'FARM'),
+      createPostedExpense('99.99', 'SHARED_UNALLOCATED'),
+    ]);
+    const runExpensePath = `${path}/${created.body.data.id}/expenses`;
+    await api()
+      .get(runExpensePath)
+      .set('Authorization', bearer(staffToken))
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body.data).toMatchObject({ total: '0.00', expenses: [] }),
+      );
+    await api()
+      .post(runExpensePath)
+      .set('Authorization', bearer(staffToken))
+      .send({ expenseId: runExpense.id })
+      .expect(403);
+    await api()
+      .post(runExpensePath)
+      .set('Authorization', bearer(adminToken))
+      .send({ expenseId: runExpense.id })
+      .expect(200);
+    await api()
+      .post(runExpensePath)
+      .set('Authorization', bearer(adminToken))
+      .send({ expenseId: runExpense.id })
+      .expect(200);
+    await api()
+      .post(runExpensePath)
+      .set('Authorization', bearer(adminToken))
+      .send({ expenseId: secondRunExpense.id })
+      .expect(200);
+    await api()
+      .post(runExpensePath)
+      .set('Authorization', bearer(adminToken))
+      .send({ expenseId: sharedExpense.id })
+      .expect(404);
+    await api()
+      .post(
+        `${route(secondFarm)}/delivery-runs/${created.body.data.id}/expenses`,
+      )
+      .set('Authorization', bearer(adminToken))
+      .send({ expenseId: runExpense.id })
+      .expect(404);
+    await api()
+      .get(runExpensePath)
+      .set('Authorization', bearer(adminToken))
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.total).toBe('10.35');
+        expect(body.data.expenses).toHaveLength(2);
+      });
+    const secondOrder = await order('PRODUCE', '10');
+    const secondOrderLine = secondOrder.lines.find(
+      (item) => item.kind === 'PRODUCE',
+    )!;
+    const secondRun = await api()
+      .post(path)
+      .set('Authorization', bearer(adminToken))
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        farmId,
+        scheduledDate: '2026-12-20',
+        stops: [
+          {
+            orderId: secondOrder.id,
+            method: 'DELIVERY',
+            scheduledTime: '10:00',
+            deliveryAddress: '2 Market Road',
+            deliveryInstructions: null,
+            lines: [
+              { orderLineId: secondOrderLine.id, quantity: '2', unit: 'KG' },
+            ],
+          },
+        ],
+      })
+      .expect(201);
+    await api()
+      .post(`${path}/${secondRun.body.data.id}/expenses`)
+      .set('Authorization', bearer(adminToken))
+      .send({ expenseId: runExpense.id })
+      .expect(409);
+    await expect(
+      prisma.deliveryRunExpenseLink.updateMany({
+        where: {
+          organizationId: context.organizationId,
+          expenseId: runExpense.id,
+        },
+        data: { deliveryRunId: secondRun.body.data.id },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.deliveryRunExpenseLink.deleteMany({
+        where: {
+          organizationId: context.organizationId,
+          expenseId: runExpense.id,
+        },
+      }),
+    ).rejects.toThrow();
+    expect(
+      await prisma.deliveryRunExpenseLink.count({
+        where: { organizationId: context.organizationId },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.invoice.count({
+        where: { organizationId: context.organizationId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.payment.count({
+        where: { organizationId: context.organizationId },
+      }),
+    ).toBe(0);
     await api()
       .get(`${route()}/delivery-runs`)
       .set('Authorization', bearer(staffToken))

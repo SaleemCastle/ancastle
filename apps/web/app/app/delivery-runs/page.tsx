@@ -147,6 +147,16 @@ export default function DeliveryRunsPage({
                                             {farmNames.get(selectedFarm.id) ?? 'Selected farm'}
                                         </strong>
                                     </p>
+                                    <Link
+                                        className="mb-4 mr-2 inline-flex min-h-10 items-center rounded-md border px-3 text-sm underline"
+                                        href={applicationHref(
+                                            '/app/delivery-runs/summary',
+                                            current.organization.id,
+                                            selectedFarm.id,
+                                        )}
+                                    >
+                                        Operational summary
+                                    </Link>
                                     {current.permissions.includes('delivery:execute') && (
                                         <Link
                                             className="mb-4 inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium underline"

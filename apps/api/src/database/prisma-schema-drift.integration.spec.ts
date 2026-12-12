@@ -50,6 +50,7 @@ export default defineConfig({
           'prisma/migrations',
           '--to-schema',
           'prisma/schema.prisma',
+          '--script',
           '--exit-code',
         ],
         {
@@ -64,10 +65,7 @@ export default defineConfig({
         },
       );
       expect(result.error).toBeUndefined();
-      expect(result.status).toBe(0);
-      expect(`${result.stdout}\n${result.stderr}`).toContain(
-        'No difference detected',
-      );
+      expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
 
       const expectedIndexes = new Set([
         'invoices_organizationId_dueAt_id_idx',
