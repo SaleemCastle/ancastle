@@ -40,6 +40,7 @@ describe('validateEnvironment', () => {
     expect(result.SALES_FULFILMENT_ENABLED).toBe('false');
     expect(result.M6_INVOICE_ISSUANCE_ENABLED).toBe('false');
     expect(result.M6_INVOICE_TAX_POLICY_READY).toBe('false');
+    expect(result.NOTIFICATION_WORKER_ENABLED).toBe('true');
     expect(result.M6_INVOICE_TAX_POLICY_CONFIG).toBe(
       '{"state":"PENDING_POLICY"}',
     );
@@ -58,6 +59,21 @@ describe('validateEnvironment', () => {
         SALES_FULFILMENT_ENABLED: '1',
       }),
     ).toThrow(/SALES_FULFILMENT_ENABLED/);
+  });
+
+  it('accepts only explicit notification worker activation values', () => {
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        NOTIFICATION_WORKER_ENABLED: 'false',
+      }).NOTIFICATION_WORKER_ENABLED,
+    ).toBe('false');
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        NOTIFICATION_WORKER_ENABLED: '0',
+      }),
+    ).toThrow(/NOTIFICATION_WORKER_ENABLED/);
   });
 
   it('rejects missing required configuration', () => {

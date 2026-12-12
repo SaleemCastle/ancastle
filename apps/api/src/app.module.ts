@@ -25,6 +25,7 @@ import { ReceivablesModule } from './modules/receivables/receivables.module.js';
 import { ExpenseCategoriesModule } from './modules/expense-categories/expense-categories.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { DeliveryDirectoryModule } from './modules/delivery-directory/delivery-directory.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { DeliveryDirectoryModule } from './modules/delivery-directory/delivery-d
     ExpenseCategoriesModule,
     ExpensesModule,
     DeliveryDirectoryModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}
