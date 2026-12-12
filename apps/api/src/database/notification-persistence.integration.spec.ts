@@ -209,9 +209,9 @@ describe('M9-02 notification persistence (isolated PostgreSQL)', () => {
       `;
       expect(indexes.map((index) => index.indexname)).toEqual(
         expect.arrayContaining([
-          'notifications_organizationId_recipientMembershipId_outboxEventId_channel_key',
-          'notifications_organizationId_recipientMembershipId_readAt_createdAt_idx',
-          'notifications_organizationId_recipientMembershipId_archivedAt_createdAt_idx',
+          'notifications_organizationId_recipientMembershipId_outboxEventI',
+          'notifications_organizationId_recipientMembershipId_readAt_creat',
+          'notifications_organizationId_recipientMembershipId_archivedAt_c',
           'notifications_expiresAt_idx',
         ]),
       );
