@@ -120,6 +120,9 @@ model Organization {
   deliveryCommandReceipts      DeliveryCommandReceipt[]
   deliveryDrivers              DeliveryDriver[]
   deliveryVehicles             DeliveryVehicle[]
+  notificationJobs             NotificationOutboxEvent[]
+  notifications                Notification[]
+  notificationPreferences      NotificationPreference[]
 
   @@map("organizations")
 }
@@ -155,6 +158,7 @@ model Farm {
   deliveryEvents               DeliveryEvent[]
   deliveryRunExpenseLinks      DeliveryRunExpenseLink[]
   deliveryCommandReceipts      DeliveryCommandReceipt[]
+  notificationJobs             NotificationOutboxEvent[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -234,6 +238,8 @@ model OrganizationMembership {
   deliveryDriver             DeliveryDriver?
   deliveryEvents             DeliveryEvent[]              @relation("DeliveryEventActor")
   deliveryCommandReceipts    DeliveryCommandReceipt[]     @relation("DeliveryCommandActor")
+  notifications              Notification[]
+  notificationPreferences    NotificationPreference[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, userId])
@@ -786,6 +792,61 @@ enum DeliveryCommandOperation {
   FAIL
   CANCEL
   RESCHEDULE
+}
+
+enum NotificationCategory {
+  ORDERS
+  DELIVERY
+  INVOICES
+  PAYMENTS
+  EXPENSES
+  POULTRY
+}
+
+enum NotificationEventType {
+  ORDER_CONFIRMED
+  ORDER_CANCELLED
+  DELIVERY_DISPATCHED
+  DELIVERY_COMPLETED
+  DELIVERY_PARTIAL
+  DELIVERY_FAILED
+  DELIVERY_CANCELLED
+  DELIVERY_RESCHEDULED
+  INVOICE_ISSUED
+  PAYMENT_VERIFIED
+  PAYMENT_REVERSED
+  EXPENSE_POSTED
+  EXPENSE_VOIDED
+  EXPENSE_PAYMENT_RECORDED
+  EXPENSE_PAYMENT_REVERSED
+  POULTRY_MORTALITY_RECORDED
+}
+
+enum NotificationSeverity {
+  INFORMATIONAL
+  ACTION_REQUIRED
+}
+
+enum NotificationChannel {
+  IN_APP
+}
+
+enum NotificationSourceType {
+  ORDER_EVENT
+  DELIVERY_EVENT
+  INVOICE_LIFECYCLE_EVENT
+  PAYMENT_LIFECYCLE_EVENT
+  EXPENSE_LIFECYCLE_EVENT
+  EXPENSE_PAYMENT_EVENT
+  MORTALITY_EVENT
+}
+
+enum NotificationJobStatus {
+  PENDING
+  PROCESSING
+  RETRY
+  COMPLETED
+  DEAD
 }
 
 enum InvoiceTaxTreatmentStatus {
@@ -1560,4 +1621,76 @@ model PaymentCommandReceipt {
   @@unique([organizationId, key])
   @@index([organizationId, paymentId, createdAt])
   @@map("payment_command_receipts")
+}
+
+model NotificationOutboxEvent {
+  id               String                 @id @default(uuid()) @db.Uuid
+  organizationId   String                 @db.Uuid
+  farmId           String?                @db.Uuid
+  eventType        NotificationEventType
+  severity         NotificationSeverity
+  sourceType       NotificationSourceType
+  sourceId         String                 @db.Uuid
+  deduplicationKey String                 @db.VarChar(200)
+  occurredAt       DateTime               @db.Timestamptz(3)
+  status           NotificationJobStatus  @default(PENDING)
+  attemptCount     Int                    @default(0)
+  availableAt      DateTime               @default(now()) @db.Timestamptz(3)
+  lockedUntil      DateTime?              @db.Timestamptz(3)
+  claimToken       String?                @db.Uuid
+  processedAt      DateTime?              @db.Timestamptz(3)
+  lastFailureCode  String?                @db.VarChar(80)
+  createdAt        DateTime               @default(now()) @db.Timestamptz(3)
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  farm          Farm?          @relation(fields: [organizationId, farmId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  notifications Notification[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, deduplicationKey])
+  @@unique([organizationId, sourceType, sourceId], map: "notification_outbox_events_organizationId_sourceType_sourceId_k")
+  @@index([status, availableAt, createdAt])
+  @@index([organizationId, status, availableAt, createdAt], map: "notification_outbox_events_organizationId_status_availableAt_cr")
+  @@index([organizationId, farmId, createdAt, id], map: "notification_outbox_events_organizationId_farmId_createdAt_id_i")
+  @@map("notification_outbox_events")
+}
+
+model Notification {
+  id                    String              @id @default(uuid()) @db.Uuid
+  organizationId        String              @db.Uuid
+  recipientMembershipId String              @db.Uuid
+  outboxEventId         String              @db.Uuid
+  channel               NotificationChannel @default(IN_APP)
+  createdAt             DateTime            @default(now()) @db.Timestamptz(3)
+  readAt                DateTime?           @db.Timestamptz(3)
+  archivedAt            DateTime?           @db.Timestamptz(3)
+  expiresAt             DateTime            @db.Timestamptz(3)
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recipient    OrganizationMembership  @relation(fields: [organizationId, recipientMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  outboxEvent  NotificationOutboxEvent @relation(fields: [organizationId, outboxEventId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, recipientMembershipId, outboxEventId, channel], map: "notifications_organizationId_recipientMembershipId_outboxEventI")
+  @@index([organizationId, recipientMembershipId, createdAt, id], map: "notifications_organizationId_recipientMembershipId_createdAt_id")
+  @@index([organizationId, recipientMembershipId, readAt, createdAt], map: "notifications_organizationId_recipientMembershipId_readAt_creat")
+  @@index([organizationId, recipientMembershipId, archivedAt, createdAt], map: "notifications_organizationId_recipientMembershipId_archivedAt_c")
+  @@index([expiresAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  membershipId   String               @db.Uuid
+  category       NotificationCategory
+  inAppEnabled   Boolean              @default(true)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membership   OrganizationMembership @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, membershipId, category], map: "notification_preferences_organizationId_membershipId_category_k")
+  @@index([organizationId, category, membershipId], map: "notification_preferences_organizationId_category_membershipId_i")
+  @@map("notification_preferences")
 }

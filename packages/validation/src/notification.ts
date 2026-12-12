@@ -1,0 +1,255 @@
+import {
+    NOTIFICATION_CATEGORIES,
+    NOTIFICATION_CHANNELS,
+    NOTIFICATION_EVENT_TYPES,
+    NOTIFICATION_JOB_STATUSES,
+    NOTIFICATION_SEVERITIES,
+    NOTIFICATION_SOURCE_TYPES,
+    type NotificationCategory,
+    type NotificationEventType,
+    type NotificationEventInput,
+    type Notification,
+    type NotificationJob,
+    type NotificationPreference,
+    type NotificationSeverity,
+    type NotificationSourceType,
+} from '@ancastle/types';
+import { z } from 'zod';
+import { resourceIdSchema } from './organization-farm.js';
+
+const instantSchema = z.iso.datetime({ offset: true });
+
+const sourceTypeByEvent = {
+    ORDER_CONFIRMED: 'ORDER_EVENT',
+    ORDER_CANCELLED: 'ORDER_EVENT',
+    DELIVERY_DISPATCHED: 'DELIVERY_EVENT',
+    DELIVERY_COMPLETED: 'DELIVERY_EVENT',
+    DELIVERY_PARTIAL: 'DELIVERY_EVENT',
+    DELIVERY_FAILED: 'DELIVERY_EVENT',
+    DELIVERY_CANCELLED: 'DELIVERY_EVENT',
+    DELIVERY_RESCHEDULED: 'DELIVERY_EVENT',
+    INVOICE_ISSUED: 'INVOICE_LIFECYCLE_EVENT',
+    PAYMENT_VERIFIED: 'PAYMENT_LIFECYCLE_EVENT',
+    PAYMENT_REVERSED: 'PAYMENT_LIFECYCLE_EVENT',
+    EXPENSE_POSTED: 'EXPENSE_LIFECYCLE_EVENT',
+    EXPENSE_VOIDED: 'EXPENSE_LIFECYCLE_EVENT',
+    EXPENSE_PAYMENT_RECORDED: 'EXPENSE_PAYMENT_EVENT',
+    EXPENSE_PAYMENT_REVERSED: 'EXPENSE_PAYMENT_EVENT',
+    POULTRY_MORTALITY_RECORDED: 'MORTALITY_EVENT',
+} satisfies Record<NotificationEventType, NotificationSourceType>;
+
+const farmScopedEvents = new Set<NotificationEventType>([
+    'DELIVERY_DISPATCHED',
+    'DELIVERY_COMPLETED',
+    'DELIVERY_PARTIAL',
+    'DELIVERY_FAILED',
+    'DELIVERY_CANCELLED',
+    'DELIVERY_RESCHEDULED',
+    'POULTRY_MORTALITY_RECORDED',
+]);
+const organizationScopedEvents = new Set<NotificationEventType>([
+    'ORDER_CONFIRMED',
+    'ORDER_CANCELLED',
+    'INVOICE_ISSUED',
+    'PAYMENT_VERIFIED',
+    'PAYMENT_REVERSED',
+]);
+const categoryByEvent = {
+    ORDER_CONFIRMED: 'ORDERS',
+    ORDER_CANCELLED: 'ORDERS',
+    DELIVERY_DISPATCHED: 'DELIVERY',
+    DELIVERY_COMPLETED: 'DELIVERY',
+    DELIVERY_PARTIAL: 'DELIVERY',
+    DELIVERY_FAILED: 'DELIVERY',
+    DELIVERY_CANCELLED: 'DELIVERY',
+    DELIVERY_RESCHEDULED: 'DELIVERY',
+    INVOICE_ISSUED: 'INVOICES',
+    PAYMENT_VERIFIED: 'PAYMENTS',
+    PAYMENT_REVERSED: 'PAYMENTS',
+    EXPENSE_POSTED: 'EXPENSES',
+    EXPENSE_VOIDED: 'EXPENSES',
+    EXPENSE_PAYMENT_RECORDED: 'EXPENSES',
+    EXPENSE_PAYMENT_REVERSED: 'EXPENSES',
+    POULTRY_MORTALITY_RECORDED: 'POULTRY',
+} as const satisfies Record<NotificationEventType, NotificationCategory>;
+const severityByEvent = {
+    ORDER_CONFIRMED: 'ACTION_REQUIRED',
+    ORDER_CANCELLED: 'ACTION_REQUIRED',
+    DELIVERY_DISPATCHED: 'INFORMATIONAL',
+    DELIVERY_COMPLETED: 'INFORMATIONAL',
+    DELIVERY_PARTIAL: 'ACTION_REQUIRED',
+    DELIVERY_FAILED: 'ACTION_REQUIRED',
+    DELIVERY_CANCELLED: 'INFORMATIONAL',
+    DELIVERY_RESCHEDULED: 'INFORMATIONAL',
+    INVOICE_ISSUED: 'INFORMATIONAL',
+    PAYMENT_VERIFIED: 'INFORMATIONAL',
+    PAYMENT_REVERSED: 'ACTION_REQUIRED',
+    EXPENSE_POSTED: 'INFORMATIONAL',
+    EXPENSE_VOIDED: 'ACTION_REQUIRED',
+    EXPENSE_PAYMENT_RECORDED: 'INFORMATIONAL',
+    EXPENSE_PAYMENT_REVERSED: 'ACTION_REQUIRED',
+    POULTRY_MORTALITY_RECORDED: 'INFORMATIONAL',
+} as const satisfies Record<NotificationEventType, NotificationSeverity>;
+
+/** Trusted internal publisher contract; organizationId/farmId are not request authorization. */
+export const notificationEventInputSchema = z
+    .object({
+        organizationId: resourceIdSchema,
+        farmId: resourceIdSchema.nullable(),
+        eventType: z.enum(NOTIFICATION_EVENT_TYPES),
+        sourceType: z.enum(NOTIFICATION_SOURCE_TYPES),
+        sourceId: resourceIdSchema,
+        deduplicationKey: z.string().trim().min(1).max(200),
+        occurredAt: instantSchema,
+    })
+    .strict()
+    .superRefine((event, context) => {
+        if (sourceTypeByEvent[event.eventType] !== event.sourceType) {
+            context.addIssue({
+                code: 'custom',
+                path: ['sourceType'],
+                message: 'Source type does not match the notification event',
+            });
+        }
+        if (farmScopedEvents.has(event.eventType) && event.farmId === null) {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'This notification event requires a farm scope',
+            });
+        }
+        if (organizationScopedEvents.has(event.eventType) && event.farmId !== null) {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'This notification event is organization scoped',
+            });
+        }
+    }) satisfies z.ZodType<NotificationEventInput>;
+
+export const notificationSourceReferenceSchema = z
+    .object({ type: z.enum(NOTIFICATION_SOURCE_TYPES), id: resourceIdSchema })
+    .strict();
+
+export const notificationSchema = z
+    .object({
+        id: resourceIdSchema,
+        farmId: resourceIdSchema.nullable(),
+        category: z.enum(NOTIFICATION_CATEGORIES),
+        eventType: z.enum(NOTIFICATION_EVENT_TYPES),
+        severity: z.enum(NOTIFICATION_SEVERITIES),
+        channel: z.enum(NOTIFICATION_CHANNELS),
+        source: notificationSourceReferenceSchema,
+        occurredAt: instantSchema,
+        createdAt: instantSchema,
+        readAt: instantSchema.nullable(),
+        archivedAt: instantSchema.nullable(),
+        expiresAt: instantSchema,
+    })
+    .strict()
+    .superRefine((notification, context) => {
+        if (sourceTypeByEvent[notification.eventType] !== notification.source.type) {
+            context.addIssue({
+                code: 'custom',
+                path: ['source', 'type'],
+                message: 'Source type does not match the notification event',
+            });
+        }
+        if (severityByEvent[notification.eventType] !== notification.severity) {
+            context.addIssue({
+                code: 'custom',
+                path: ['severity'],
+                message: 'Severity does not match the notification event',
+            });
+        }
+        if (categoryByEvent[notification.eventType] !== notification.category) {
+            context.addIssue({
+                code: 'custom',
+                path: ['category'],
+                message: 'Category does not match the notification event',
+            });
+        }
+        if (severityByEvent[notification.eventType] !== notification.severity) {
+            context.addIssue({
+                code: 'custom',
+                path: ['severity'],
+                message: 'Severity does not match the notification event',
+            });
+        }
+        if (farmScopedEvents.has(notification.eventType) && notification.farmId === null) {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'This notification requires a farm scope',
+            });
+        }
+        if (organizationScopedEvents.has(notification.eventType) && notification.farmId !== null) {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'This notification is organization scoped',
+            });
+        }
+    }) satisfies z.ZodType<Notification>;
+
+export const notificationPreferenceSchema = z
+    .object({
+        category: z.enum(NOTIFICATION_CATEGORIES),
+        inAppEnabled: z.boolean(),
+        updatedAt: instantSchema,
+    })
+    .strict() satisfies z.ZodType<NotificationPreference>;
+
+/** Missing preference rows use the approved default: enabled. */
+export const updateNotificationPreferenceSchema = z.object({ inAppEnabled: z.boolean() }).strict();
+
+export const notificationJobSchema = z
+    .object({
+        id: resourceIdSchema,
+        organizationId: resourceIdSchema,
+        farmId: resourceIdSchema.nullable(),
+        eventType: z.enum(NOTIFICATION_EVENT_TYPES),
+        severity: z.enum(NOTIFICATION_SEVERITIES),
+        sourceType: z.enum(NOTIFICATION_SOURCE_TYPES),
+        sourceId: resourceIdSchema,
+        deduplicationKey: z.string().min(1).max(200),
+        occurredAt: instantSchema,
+        status: z.enum(NOTIFICATION_JOB_STATUSES),
+        attemptCount: z.number().int().nonnegative(),
+        availableAt: instantSchema,
+        lockedUntil: instantSchema.nullable(),
+        processedAt: instantSchema.nullable(),
+        lastFailureCode: z.string().max(80).nullable(),
+        createdAt: instantSchema,
+    })
+    .strict()
+    .superRefine((job, context) => {
+        if (sourceTypeByEvent[job.eventType] !== job.sourceType) {
+            context.addIssue({
+                code: 'custom',
+                path: ['sourceType'],
+                message: 'Source type does not match the notification event',
+            });
+        }
+        if (severityByEvent[job.eventType] !== job.severity) {
+            context.addIssue({
+                code: 'custom',
+                path: ['severity'],
+                message: 'Severity does not match the notification event',
+            });
+        }
+        if (farmScopedEvents.has(job.eventType) && job.farmId === null) {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'This notification job requires a farm scope',
+            });
+        }
+        if (organizationScopedEvents.has(job.eventType) && job.farmId !== null) {
+            context.addIssue({
+                code: 'custom',
+                path: ['farmId'],
+                message: 'This notification job is organization scoped',
+            });
+        }
+    }) satisfies z.ZodType<NotificationJob>;
