@@ -50,6 +50,9 @@ export function notificationEventPolicy(
         permission: Permission.EXPENSE_READ,
       };
     case NotificationEventType.POULTRY_MORTALITY_RECORDED:
+    case NotificationEventType.FLOCK_MATURITY_DUE:
+    case NotificationEventType.FLOCK_MORTALITY_THRESHOLD:
+    case NotificationEventType.FLOCK_FEED_INACTIVITY:
       return {
         category: NotificationCategory.POULTRY,
         permission: Permission.FLOCK_READ,

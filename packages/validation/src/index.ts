@@ -191,6 +191,8 @@ export const inventoryQuerySchema = masterDataQuerySchema
 // columns. Do not coerce timestamps/Date objects or apply timezone conversion.
 const flockDateSchema = z.iso.date();
 const startingBirdCountSchema = z.number().int().min(1).max(2_147_483_647);
+const mortalityAlertThresholdPercentSchema = z.number().finite().gt(0).max(100);
+const feedInactivityReminderDaysSchema = z.number().int().min(1).max(365);
 
 const flockFields = {
     name: requiredNameSchema,
@@ -198,6 +200,14 @@ const flockFields = {
     placementDate: flockDateSchema,
     startingBirdCount: startingBirdCountSchema,
     expectedMaturityDate: z.preprocess(blankToUndefined, flockDateSchema.optional()),
+    mortalityAlertThresholdPercent: z.preprocess(
+        blankToUndefined,
+        mortalityAlertThresholdPercentSchema.nullable().optional(),
+    ),
+    feedInactivityReminderDays: z.preprocess(
+        blankToUndefined,
+        feedInactivityReminderDaysSchema.nullable().optional(),
+    ),
     notes: optionalTextSchema(2000),
 };
 
@@ -230,6 +240,14 @@ export const updateFlockSchema = z
         birdType: nullableTextSchema(120),
         expectedMaturityDate: z.preprocess(blankToNull, flockDateSchema.nullable()),
         notes: nullableTextSchema(2000),
+        mortalityAlertThresholdPercent: z.preprocess(
+            blankToNull,
+            mortalityAlertThresholdPercentSchema.nullable(),
+        ),
+        feedInactivityReminderDays: z.preprocess(
+            blankToNull,
+            feedInactivityReminderDaysSchema.nullable(),
+        ),
     })
     .partial()
     .strict()

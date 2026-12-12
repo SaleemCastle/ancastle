@@ -172,16 +172,40 @@ datasource: {url: process.env.DATABASE_URL}});`,
         category: 'FEED',
       },
     });
-    const flock = await db.flock.create({
-      data: {
-        organizationId,
-        farmId: farm.id,
-        code: 'FLK-1',
-        name: 'Legacy',
-        startingBirdCount: 100,
-        placementDate: at,
-      },
-    });
+    // This database intentionally stops before M6/M9 while Prisma Client is
+    // generated from the current schema. Seed the historical flock without
+    // selecting columns that do not exist until later migrations.
+    const [flock] = await db.$queryRaw<
+      {
+        id: string;
+        organizationId: string;
+        farmId: string;
+        code: string;
+        name: string;
+        birdType: string | null;
+        placementDate: Date;
+        startingBirdCount: number;
+        expectedMaturityDate: Date | null;
+        notes: string | null;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+      }[]
+    >`
+      INSERT INTO flocks (
+        id, "organizationId", "farmId", code, name, "birdType",
+        "placementDate", "startingBirdCount", "expectedMaturityDate", notes,
+        "isActive", "createdAt", "updatedAt"
+      ) VALUES (
+        ${randomUUID()}::uuid, ${organizationId}::uuid, ${farm.id}::uuid,
+        'FLK-1', 'Legacy', NULL, ${at}::date, 100, NULL, NULL, TRUE,
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      )
+      RETURNING id, "organizationId", "farmId", code, name, "birdType",
+        "placementDate", "startingBirdCount", "expectedMaturityDate", notes,
+        "isActive", "createdAt", "updatedAt"
+    `;
+    if (!flock) throw new Error('Legacy flock fixture was not created');
     const mortality = await db.mortalityEvent.create({
       data: {
         organizationId,
@@ -290,35 +314,33 @@ datasource: {url: process.env.DATABASE_URL}});`,
         unit: 'KG',
       },
     });
-    const flockData = {
-      name: 'Birds',
-      startingBirdCount: 100,
-      placementDate: at,
+    const createFlock = async (
+      organizationId: string,
+      farmId: string,
+      code: string,
+    ) => {
+      const [flock] = await tx.$queryRaw<{ id: string; code: string }[]>`
+        INSERT INTO flocks (
+          id, "organizationId", "farmId", code, name, "birdType",
+          "placementDate", "startingBirdCount", "expectedMaturityDate", notes,
+          "isActive", "createdAt", "updatedAt"
+        ) VALUES (
+          ${randomUUID()}::uuid, ${organizationId}::uuid, ${farmId}::uuid,
+          ${code}, 'Birds', NULL, ${at}::date, 100, NULL, NULL, TRUE,
+          CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        )
+        RETURNING id, code
+      `;
+      if (!flock) throw new Error('Flock fixture was not created');
+      return flock;
     };
-    const flock = await tx.flock.create({
-      data: {
-        ...flockData,
-        organizationId: org.id,
-        farmId: farm.id,
-        code: 'FLK-1',
-      },
-    });
-    const otherFlock = await tx.flock.create({
-      data: {
-        ...flockData,
-        organizationId: org.id,
-        farmId: otherFarm.id,
-        code: 'FLK-2',
-      },
-    });
-    const foreignFlock = await tx.flock.create({
-      data: {
-        ...flockData,
-        organizationId: foreignOrg.id,
-        farmId: foreignFarm.id,
-        code: 'FLK-1',
-      },
-    });
+    const flock = await createFlock(org.id, farm.id, 'FLK-1');
+    const otherFlock = await createFlock(org.id, otherFarm.id, 'FLK-2');
+    const foreignFlock = await createFlock(
+      foreignOrg.id,
+      foreignFarm.id,
+      'FLK-1',
+    );
     const product = await tx.salesProduct.create({
       data: {
         organizationId: org.id,
@@ -665,7 +687,24 @@ datasource: {url: process.env.DATABASE_URL}});`,
       }),
     ).toEqual(legacy.mortality);
     expect(
-      await upgrade.flock.findUnique({ where: { id: legacy.flock.id } }),
+      await upgrade.flock.findUnique({
+        where: { id: legacy.flock.id },
+        select: {
+          id: true,
+          organizationId: true,
+          farmId: true,
+          code: true,
+          name: true,
+          birdType: true,
+          placementDate: true,
+          startingBirdCount: true,
+          expectedMaturityDate: true,
+          notes: true,
+          isActive: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
     ).toEqual(legacy.flock);
     // Existing M4 consumption remains writable after the new sales-only guards are installed.
     await upgrade.$transaction(async (tx) => {

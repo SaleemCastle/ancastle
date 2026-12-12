@@ -6,8 +6,12 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  NotificationEventType,
   NotificationJobStatus,
+  NotificationSeverity,
+  NotificationSourceType,
   type NotificationOutboxEvent,
+  type Prisma,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
@@ -16,12 +20,20 @@ import {
   notificationRetryDelayMs,
 } from './notification-job-policy.js';
 import { NotificationEventProcessor } from './notification-event-processor.js';
+import {
+  calendarDaysBetween,
+  jamaicaCalendarDate,
+  maturityReminderDue,
+  mortalityThresholdReached,
+} from './flock-reminder-policy.js';
 
 const POLL_INTERVAL_MS = 2_000;
 const SCHEDULER_LEASE_MS = 5_000;
 const JOB_LEASE_MS = 5 * 60_000;
 const CLAIM_BATCH_SIZE = 20;
 const SCHEDULER_LOCK_KEY = 'ancastle:notifications:outbox-scheduler:v1';
+const FLOCK_REMINDER_LOCK_KEY = 'ancastle:notifications:flock-reminders:v1';
+const FLOCK_REMINDER_INTERVAL_MS = 60_000;
 
 const RELEASE_LOCK_SCRIPT = `
   if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -84,6 +96,7 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
     let jobs: ClaimedJob[];
     try {
       jobs = await this.claimDueJobs();
+      await this.reconcileFlockReminders();
     } finally {
       await client.eval(RELEASE_LOCK_SCRIPT, {
         keys: [SCHEDULER_LOCK_KEY],
@@ -94,6 +107,122 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
     for (const job of jobs) {
       if (this.stopping) return;
       await this.process(job);
+    }
+  }
+
+  private async reconcileFlockReminders(): Promise<void> {
+    const client = this.redis.getClient();
+    const acquired = await client.set(FLOCK_REMINDER_LOCK_KEY, 'running', {
+      NX: true,
+      PX: FLOCK_REMINDER_INTERVAL_MS,
+    });
+    if (acquired !== 'OK') return;
+
+    const now = new Date();
+    const today = jamaicaCalendarDate(now);
+    const flocks = await this.prisma.flock.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { expectedMaturityDate: { lte: new Date(`${today}T00:00:00.000Z`) } },
+          { mortalityAlertThresholdPercent: { not: null } },
+          { feedInactivityReminderDays: { not: null } },
+        ],
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        farmId: true,
+        placementDate: true,
+        startingBirdCount: true,
+        expectedMaturityDate: true,
+        mortalityAlertThresholdPercent: true,
+        feedInactivityReminderDays: true,
+        mortalityEvents: {
+          where: { reversesEventId: null, reversals: { none: {} } },
+          select: { deathCount: true },
+        },
+        feedUsages: {
+          where: { reversesUsageId: null, reversals: { none: {} } },
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { id: true, occurredAt: true },
+        },
+      },
+    });
+
+    const events: Prisma.NotificationOutboxEventCreateManyInput[] = [];
+    for (const flock of flocks) {
+      const add = (eventType: NotificationEventType, key: string) => {
+        events.push({
+          organizationId: flock.organizationId,
+          farmId: flock.farmId,
+          eventType,
+          severity: NotificationSeverity.INFORMATIONAL,
+          sourceType: NotificationSourceType.FLOCK_REMINDER,
+          sourceId: randomUUID(),
+          deduplicationKey: key,
+          occurredAt: now,
+        });
+      };
+
+      if (
+        flock.expectedMaturityDate &&
+        maturityReminderDue(
+          flock.expectedMaturityDate.toISOString().slice(0, 10),
+          now,
+        )
+      ) {
+        const maturityDate = flock.expectedMaturityDate
+          .toISOString()
+          .slice(0, 10);
+        add(
+          NotificationEventType.FLOCK_MATURITY_DUE,
+          `flock-maturity:${flock.id}:${maturityDate}`,
+        );
+      }
+
+      if (flock.mortalityAlertThresholdPercent) {
+        const mortality = flock.mortalityEvents.reduce(
+          (sum, event) => sum + event.deathCount,
+          0,
+        );
+        const threshold = Number(flock.mortalityAlertThresholdPercent);
+        if (
+          mortalityThresholdReached(
+            flock.startingBirdCount,
+            mortality,
+            threshold,
+          )
+        ) {
+          add(
+            NotificationEventType.FLOCK_MORTALITY_THRESHOLD,
+            `flock-mortality-threshold:${flock.id}:${threshold}`,
+          );
+        }
+      }
+
+      if (flock.feedInactivityReminderDays !== null) {
+        const anchor = flock.feedUsages[0]?.occurredAt
+          ? jamaicaCalendarDate(flock.feedUsages[0].occurredAt)
+          : flock.placementDate.toISOString().slice(0, 10);
+        if (
+          calendarDaysBetween(anchor, today) >= flock.feedInactivityReminderDays
+        ) {
+          const anchorId = flock.feedUsages[0]?.id ?? `placement-${anchor}`;
+          add(
+            NotificationEventType.FLOCK_FEED_INACTIVITY,
+            `flock-feed-inactivity:${flock.id}:${anchorId}:${flock.feedInactivityReminderDays}`,
+          );
+        }
+      }
+    }
+
+    if (events.length > 0) {
+      await this.prisma.notificationOutboxEvent.createMany({
+        data: events,
+        skipDuplicates: true,
+      });
     }
   }
 

@@ -28,6 +28,9 @@ export const NOTIFICATION_EVENT_TYPES = [
     'EXPENSE_PAYMENT_REVERSED',
     'POULTRY_MORTALITY_RECORDED',
     'INVENTORY_LOW_STOCK',
+    'FLOCK_MATURITY_DUE',
+    'FLOCK_MORTALITY_THRESHOLD',
+    'FLOCK_FEED_INACTIVITY',
 ] as const;
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -59,6 +62,7 @@ export const NOTIFICATION_SOURCE_TYPES = [
     'EXPENSE_PAYMENT_EVENT',
     'MORTALITY_EVENT',
     'INVENTORY_MOVEMENT',
+    'FLOCK_REMINDER',
 ] as const;
 
 export type NotificationSourceType = (typeof NOTIFICATION_SOURCE_TYPES)[number];

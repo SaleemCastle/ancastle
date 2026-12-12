@@ -20,6 +20,7 @@ describe('NotificationOutboxWorker', () => {
   let prisma: PrismaService & {
     $transaction: ReturnType<typeof vi.fn>;
     notificationOutboxEvent: { updateMany: ReturnType<typeof vi.fn> };
+    flock: { findMany: ReturnType<typeof vi.fn> };
   };
   let redisClient: {
     set: ReturnType<typeof vi.fn>;
@@ -40,7 +41,9 @@ describe('NotificationOutboxWorker', () => {
       ),
       notificationOutboxEvent: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      flock: { findMany: vi.fn().mockResolvedValue([]) },
     } as unknown as PrismaService & typeof prisma;
     redisClient = {
       set: vi.fn().mockResolvedValue('OK'),

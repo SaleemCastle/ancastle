@@ -19,6 +19,8 @@ const flockSchema = z.object({
     placementDate: z.iso.date(),
     startingBirdCount: z.number().int(),
     expectedMaturityDate: z.iso.date().nullable(),
+    mortalityAlertThresholdPercent: z.string().nullable(),
+    feedInactivityReminderDays: z.number().int().nullable(),
     notes: z.string().nullable(),
     isActive: z.boolean(),
     createdAt: z.string(),

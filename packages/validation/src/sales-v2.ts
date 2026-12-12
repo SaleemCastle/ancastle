@@ -54,6 +54,11 @@ export const flockWithMetricsV2Schema = z
         placementDate: z.iso.date(),
         startingBirdCount: z.number().int().min(1).max(2_147_483_647),
         expectedMaturityDate: z.iso.date().nullable(),
+        mortalityAlertThresholdPercent: z
+            .string()
+            .regex(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/)
+            .nullable(),
+        feedInactivityReminderDays: z.number().int().min(1).max(365).nullable(),
         notes: z.string().nullable(),
         isActive: z.boolean(),
         createdAt: z.iso.datetime({ offset: true }),

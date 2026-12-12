@@ -207,6 +207,9 @@ export class FlocksService {
             expectedMaturityDate: input.expectedMaturityDate
               ? new Date(input.expectedMaturityDate)
               : null,
+            mortalityAlertThresholdPercent:
+              input.mortalityAlertThresholdPercent,
+            feedInactivityReminderDays: input.feedInactivityReminderDays,
           },
         }),
       );
@@ -282,6 +285,9 @@ export class FlocksService {
             expectedMaturityDate: expectedMaturityDate
               ? new Date(expectedMaturityDate)
               : null,
+            mortalityAlertThresholdPercent:
+              input.mortalityAlertThresholdPercent,
+            feedInactivityReminderDays: input.feedInactivityReminderDays,
           },
         });
         if (!updated)

@@ -14,6 +14,10 @@ export interface Flock {
     startingBirdCount: number;
     /** Optional calendar date (YYYY-MM-DD), on or after placementDate. */
     expectedMaturityDate: string | null;
+    /** Optional cumulative mortality reminder threshold in percentage points. */
+    mortalityAlertThresholdPercent: string | null;
+    /** Optional days without recorded feed use before a reminder. */
+    feedInactivityReminderDays: number | null;
     notes: string | null;
     /** false means closed; the record and placement population are preserved. */
     isActive: boolean;

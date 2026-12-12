@@ -107,13 +107,21 @@ export async function postFeedUsageAction(
     );
 }
 
-function flockInput(form: FormData, partial = false) {
+function flockInput(form: FormData) {
     const input: Record<string, unknown> = {};
     for (const field of flockFields) {
-        if (partial && !form.has(field)) continue;
+        if (!form.has(field)) continue;
         const value = formValue(form, field);
         input[field] =
-            field === 'startingBirdCount' && typeof value === 'string' ? Number(value) : value;
+            [
+                'startingBirdCount',
+                'feedInactivityReminderDays',
+                'mortalityAlertThresholdPercent',
+            ].includes(field) &&
+            typeof value === 'string' &&
+            value !== ''
+                ? Number(value)
+                : value;
     }
     return input;
 }
@@ -138,7 +146,7 @@ export async function updateFlockAction(
 ): Promise<ManagementActionState> {
     return runFlockMutation(form, async (path) => {
         const id = validateForm(resourceIdSchema, formValue(form, 'flockId'));
-        const values = flockInput(form, true);
+        const values = flockInput(form);
         if (!Object.keys(values).length) return { success: 'No changes to save.' };
         const input = validateForm(updateFlockSchema, values);
         await managementApi(`${path}/${id}`, flockResponseSchema, {

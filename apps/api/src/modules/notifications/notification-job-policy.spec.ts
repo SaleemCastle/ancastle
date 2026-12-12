@@ -50,6 +50,16 @@ describe('notification job policy', () => {
       category: NotificationCategory.POULTRY,
       permission: Permission.FLOCK_READ,
     });
+    for (const eventType of [
+      NotificationEventType.FLOCK_MATURITY_DUE,
+      NotificationEventType.FLOCK_MORTALITY_THRESHOLD,
+      NotificationEventType.FLOCK_FEED_INACTIVITY,
+    ]) {
+      expect(notificationEventPolicy(eventType)).toEqual({
+        category: NotificationCategory.POULTRY,
+        permission: Permission.FLOCK_READ,
+      });
+    }
     expect(
       notificationEventPolicy(NotificationEventType.INVENTORY_LOW_STOCK),
     ).toEqual({

@@ -53,6 +53,40 @@ describe('Flock contracts', () => {
         ).toBe(false);
     });
 
+    it('accepts optional reminder policies only within documented bounds', () => {
+        expect(
+            createFlockSchema.parse({
+                ...placement,
+                mortalityAlertThresholdPercent: 2.5,
+                feedInactivityReminderDays: 7,
+            }),
+        ).toMatchObject({ mortalityAlertThresholdPercent: 2.5, feedInactivityReminderDays: 7 });
+        expect(
+            updateFlockSchema.parse({
+                mortalityAlertThresholdPercent: null,
+                feedInactivityReminderDays: null,
+            }),
+        ).toEqual({ mortalityAlertThresholdPercent: null, feedInactivityReminderDays: null });
+        for (const value of [0, -1, 100.01, '2.5', Number.NaN]) {
+            expect(
+                createFlockSchema.safeParse({ ...placement, mortalityAlertThresholdPercent: value })
+                    .success,
+            ).toBe(false);
+            expect(
+                updateFlockSchema.safeParse({ mortalityAlertThresholdPercent: value }).success,
+            ).toBe(false);
+        }
+        for (const value of [0, -1, 1.5, 366, '7']) {
+            expect(
+                createFlockSchema.safeParse({ ...placement, feedInactivityReminderDays: value })
+                    .success,
+            ).toBe(false);
+            expect(updateFlockSchema.safeParse({ feedInactivityReminderDays: value }).success).toBe(
+                false,
+            );
+        }
+    });
+
     it('requires placement fields and rejects empty updates without requiring full replacements', () => {
         for (const field of ['name', 'placementDate', 'startingBirdCount']) {
             const input: Record<string, unknown> = { ...placement };

@@ -29,6 +29,22 @@ const fields = [
         step: 1,
     },
     { name: 'expectedMaturityDate', label: 'Expected maturity date', type: 'date' },
+    {
+        name: 'mortalityAlertThresholdPercent',
+        label: 'Mortality reminder threshold (%)',
+        type: 'number',
+        min: 0.01,
+        max: 100,
+        step: 0.01,
+    },
+    {
+        name: 'feedInactivityReminderDays',
+        label: 'Feed inactivity reminder (days)',
+        type: 'number',
+        min: 1,
+        max: 365,
+        step: 1,
+    },
 ] as const;
 
 function Feedback({ state }: { state: ManagementActionState }) {

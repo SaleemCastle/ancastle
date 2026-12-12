@@ -38,6 +38,9 @@ const sourceTypeByEvent = {
     EXPENSE_PAYMENT_REVERSED: 'EXPENSE_PAYMENT_EVENT',
     POULTRY_MORTALITY_RECORDED: 'MORTALITY_EVENT',
     INVENTORY_LOW_STOCK: 'INVENTORY_MOVEMENT',
+    FLOCK_MATURITY_DUE: 'FLOCK_REMINDER',
+    FLOCK_MORTALITY_THRESHOLD: 'FLOCK_REMINDER',
+    FLOCK_FEED_INACTIVITY: 'FLOCK_REMINDER',
 } satisfies Record<NotificationEventType, NotificationSourceType>;
 
 const farmScopedEvents = new Set<NotificationEventType>([
@@ -49,6 +52,9 @@ const farmScopedEvents = new Set<NotificationEventType>([
     'DELIVERY_RESCHEDULED',
     'POULTRY_MORTALITY_RECORDED',
     'INVENTORY_LOW_STOCK',
+    'FLOCK_MATURITY_DUE',
+    'FLOCK_MORTALITY_THRESHOLD',
+    'FLOCK_FEED_INACTIVITY',
 ]);
 const organizationScopedEvents = new Set<NotificationEventType>([
     'ORDER_CONFIRMED',
@@ -75,6 +81,9 @@ const categoryByEvent = {
     EXPENSE_PAYMENT_REVERSED: 'EXPENSES',
     POULTRY_MORTALITY_RECORDED: 'POULTRY',
     INVENTORY_LOW_STOCK: 'INVENTORY',
+    FLOCK_MATURITY_DUE: 'POULTRY',
+    FLOCK_MORTALITY_THRESHOLD: 'POULTRY',
+    FLOCK_FEED_INACTIVITY: 'POULTRY',
 } as const satisfies Record<NotificationEventType, NotificationCategory>;
 const severityByEvent = {
     ORDER_CONFIRMED: 'ACTION_REQUIRED',
@@ -94,6 +103,9 @@ const severityByEvent = {
     EXPENSE_PAYMENT_REVERSED: 'ACTION_REQUIRED',
     POULTRY_MORTALITY_RECORDED: 'INFORMATIONAL',
     INVENTORY_LOW_STOCK: 'ACTION_REQUIRED',
+    FLOCK_MATURITY_DUE: 'INFORMATIONAL',
+    FLOCK_MORTALITY_THRESHOLD: 'INFORMATIONAL',
+    FLOCK_FEED_INACTIVITY: 'INFORMATIONAL',
 } as const satisfies Record<NotificationEventType, NotificationSeverity>;
 
 /** Trusted internal publisher contract; organizationId/farmId are not request authorization. */

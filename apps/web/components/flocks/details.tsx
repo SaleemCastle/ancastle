@@ -71,6 +71,18 @@ export function FlockDetails({
         ['Bird type', flock.birdType ?? 'Not provided'],
         ['Placement date', flock.placementDate],
         ['Expected maturity date', flock.expectedMaturityDate ?? 'Not provided'],
+        [
+            'Mortality reminder threshold',
+            flock.mortalityAlertThresholdPercent
+                ? `${flock.mortalityAlertThresholdPercent}%`
+                : 'Disabled',
+        ],
+        [
+            'Feed inactivity reminder',
+            flock.feedInactivityReminderDays === null
+                ? 'Disabled'
+                : `${flock.feedInactivityReminderDays} days`,
+        ],
         ['Starting population', metrics.startingBirdCount],
         ['Remaining on-farm birds', metrics.liveBirdCount],
         ['Net fulfilled for sales', metrics.effectiveFulfilledBirdCount],
