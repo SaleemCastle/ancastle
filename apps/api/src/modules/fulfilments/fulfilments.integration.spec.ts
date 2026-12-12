@@ -632,7 +632,6 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
           description: 'Existing delivery operating cost',
           events: {
             create: {
-              organizationId: context.organizationId,
               actorMembershipId: context.membershipId,
               type: 'POSTED',
             },

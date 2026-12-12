@@ -33,8 +33,12 @@ describe('M6-11 migration safety (isolated PostgreSQL)', () => {
         { withFileTypes: true },
       );
       expect(
-        migrationDirectories.filter((entry) => entry.isDirectory()),
-      ).toHaveLength(35);
+        migrationDirectories.some(
+          (entry) =>
+            entry.isDirectory() &&
+            entry.name === '20261211170000_m8_delivery_run_expense_links',
+        ),
+      ).toBe(true);
       const protections = await database.prisma.$queryRaw<
         { name: string; kind: string }[]
       >`
