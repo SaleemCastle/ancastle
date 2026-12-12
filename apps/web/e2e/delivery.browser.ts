@@ -146,13 +146,19 @@ test('schedules and partially hands over a delivery once through the real API', 
         await page.getByLabel('Available driver').selectOption(driver.id);
         await page.getByRole('button', { name: 'Save assignment' }).click();
         await expect(page.getByRole('status').last()).toContainText('Delivery schedule updated.');
+        await page.reload();
+        await expect(page.getByText('Delivery workflow driver')).toBeVisible();
 
         await page.getByLabel('New delivery date').fill(rescheduledDate);
         await page.getByRole('button', { name: 'Reschedule' }).click();
         await expect(page.getByRole('status').last()).toContainText('Delivery schedule updated.');
+        await page.reload();
+        await expect(page.getByLabel('New delivery date')).toHaveValue(rescheduledDate);
 
         await page.getByRole('button', { name: 'Mark ready' }).click();
         await expect(page.getByRole('status').last()).toContainText('Delivery schedule updated.');
+        await page.reload();
+        await expect(page.getByRole('button', { name: 'Dispatch run' })).toBeVisible();
 
         const readyResponse = await api.get(`farms/${farm.id}/delivery-runs/${run.id}`);
         expect(readyResponse.ok()).toBe(true);
