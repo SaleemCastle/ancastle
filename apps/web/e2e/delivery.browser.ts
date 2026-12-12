@@ -201,7 +201,14 @@ test('schedules and partially hands over a delivery once through the real API', 
             .locator('textarea[name="reason"]')
             .fill('Customer accepted part of the order.');
         await handover.getByRole('button', { name: 'Record outcome' }).click();
-        await expect(handover.getByRole('status')).toContainText('Delivery schedule updated.');
+        await expect
+            .poll(async () => {
+                const response = await api.get(`farms/${farm.id}/delivery-runs/${run.id}`);
+                if (!response.ok()) return `HTTP ${response.status()}`;
+                const persistedRun = (await response.json()).data as DeliveryRun;
+                return persistedRun.stops[0]?.lines[0]?.deliveredQuantity;
+            })
+            .toBe('1.25');
         await page.reload();
 
         await expect(page.getByText('partially completed', { exact: true })).toBeVisible();
