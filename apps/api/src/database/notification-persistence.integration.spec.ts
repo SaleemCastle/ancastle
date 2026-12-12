@@ -98,7 +98,7 @@ describe('M9-02 notification persistence (isolated PostgreSQL)', () => {
             occurredAt,
           },
         }),
-      ).rejects.toMatchObject({ code: 'P2004' });
+      ).rejects.toMatchObject({ code: 'P2039' });
       const otherEvent = await prisma.notificationOutboxEvent.create({
         data: {
           organizationId: otherOrganization.id,

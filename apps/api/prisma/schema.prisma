@@ -1648,10 +1648,10 @@ model NotificationOutboxEvent {
 
   @@unique([organizationId, id])
   @@unique([organizationId, deduplicationKey])
-  @@unique([organizationId, sourceType, sourceId])
+  @@unique([organizationId, sourceType, sourceId], map: "notification_outbox_events_organizationId_sourceType_sourceId_k")
   @@index([status, availableAt, createdAt])
-  @@index([organizationId, status, availableAt, createdAt])
-  @@index([organizationId, farmId, createdAt, id])
+  @@index([organizationId, status, availableAt, createdAt], map: "notification_outbox_events_organizationId_status_availableAt_cr")
+  @@index([organizationId, farmId, createdAt, id], map: "notification_outbox_events_organizationId_farmId_createdAt_id_i")
   @@map("notification_outbox_events")
 }
 
@@ -1670,10 +1670,10 @@ model Notification {
   recipient    OrganizationMembership  @relation(fields: [organizationId, recipientMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   outboxEvent  NotificationOutboxEvent @relation(fields: [organizationId, outboxEventId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  @@unique([organizationId, recipientMembershipId, outboxEventId, channel])
-  @@index([organizationId, recipientMembershipId, createdAt, id])
-  @@index([organizationId, recipientMembershipId, readAt, createdAt])
-  @@index([organizationId, recipientMembershipId, archivedAt, createdAt])
+  @@unique([organizationId, recipientMembershipId, outboxEventId, channel], map: "notifications_organizationId_recipientMembershipId_outboxEventI")
+  @@index([organizationId, recipientMembershipId, createdAt, id], map: "notifications_organizationId_recipientMembershipId_createdAt_id")
+  @@index([organizationId, recipientMembershipId, readAt, createdAt], map: "notifications_organizationId_recipientMembershipId_readAt_creat")
+  @@index([organizationId, recipientMembershipId, archivedAt, createdAt], map: "notifications_organizationId_recipientMembershipId_archivedAt_c")
   @@index([expiresAt])
   @@map("notifications")
 }
@@ -1690,7 +1690,7 @@ model NotificationPreference {
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membership   OrganizationMembership @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  @@unique([organizationId, membershipId, category])
-  @@index([organizationId, category, membershipId])
+  @@unique([organizationId, membershipId, category], map: "notification_preferences_organizationId_membershipId_category_k")
+  @@index([organizationId, category, membershipId], map: "notification_preferences_organizationId_category_membershipId_i")
   @@map("notification_preferences")
 }
