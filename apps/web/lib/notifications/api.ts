@@ -23,4 +23,3 @@ export async function getNotificationUnreadCount(organizationId: string): Promis
         throw error;
     }
 }
-
