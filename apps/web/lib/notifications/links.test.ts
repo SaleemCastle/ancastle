@@ -62,4 +62,3 @@ describe('notification source links', () => {
         expect(notificationEventLabel('INVOICE_OVERDUE_REMINDER')).toBe('Invoice Overdue Reminder');
     });
 });
-
