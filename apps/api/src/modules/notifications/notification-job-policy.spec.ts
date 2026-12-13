@@ -33,6 +33,12 @@ describe('notification job policy', () => {
       permission: Permission.DELIVERY_DIRECTORY_READ,
     });
     expect(
+      notificationEventPolicy(NotificationEventType.DELIVERY_OVERDUE_REMINDER),
+    ).toEqual({
+      category: NotificationCategory.DELIVERY,
+      permission: Permission.DELIVERY_DIRECTORY_READ,
+    });
+    expect(
       notificationEventPolicy(NotificationEventType.INVOICE_ISSUED),
     ).toEqual({
       category: NotificationCategory.INVOICES,
