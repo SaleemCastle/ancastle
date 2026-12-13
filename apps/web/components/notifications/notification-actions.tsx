@@ -26,7 +26,7 @@ export function NotificationReadAction({
             <input type="hidden" name="organization" value={organization} />
             <input type="hidden" name="notificationId" value={notificationId} />
             <Button type="submit" variant="outline" size="sm" disabled={pending}>
-                {pending ? 'Savingâ€¦' : read ? 'Mark unread' : 'Mark read'}
+                {pending ? 'Saving…' : read ? 'Mark unread' : 'Mark read'}
             </Button>
             {state.error && (
                 <p role="alert" className="text-xs text-destructive">
@@ -52,7 +52,7 @@ export function MarkAllNotificationsRead({ organization }: { organization: strin
         <form action={submit} className="space-y-1">
             <input type="hidden" name="organization" value={organization} />
             <Button type="submit" variant="outline" disabled={pending}>
-                {pending ? 'Marking readâ€¦' : 'Mark all read'}
+                {pending ? 'Marking read…' : 'Mark all read'}
             </Button>
             {state.error && (
                 <p role="alert" className="text-xs text-destructive">
@@ -67,4 +67,3 @@ export function MarkAllNotificationsRead({ organization }: { organization: strin
         </form>
     );
 }
-
