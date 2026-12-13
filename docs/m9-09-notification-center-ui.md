@@ -14,4 +14,3 @@ relevant list rather than being treated as a resource ID. All data and actions
 use server-side authenticated API calls, and each request resolves the active
 organization again so switching workspaces cannot retain stale notification
 state.
-
