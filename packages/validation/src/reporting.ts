@@ -97,9 +97,7 @@ export const reportDateRangeSchema = z
         toDate: calendarDateSchema,
     })
     .strict()
-    .superRefine((range, context) =>
-        validateDateScope(range, context),
-    );
+    .superRefine((range, context) => validateDateScope(range, context));
 
 export const reportMetricSchema = z
     .object({
