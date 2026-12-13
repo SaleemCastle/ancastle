@@ -16,6 +16,7 @@ export function notificationEventPolicy(
   switch (eventType) {
     case NotificationEventType.ORDER_CONFIRMED:
     case NotificationEventType.ORDER_CANCELLED:
+    case NotificationEventType.ORDER_DELIVERY_REMINDER:
       return {
         category: NotificationCategory.ORDERS,
         permission: Permission.ORDER_READ,
@@ -31,6 +32,8 @@ export function notificationEventPolicy(
         permission: Permission.DELIVERY_DIRECTORY_READ,
       };
     case NotificationEventType.INVOICE_ISSUED:
+    case NotificationEventType.INVOICE_DUE_REMINDER:
+    case NotificationEventType.INVOICE_OVERDUE_REMINDER:
       return {
         category: NotificationCategory.INVOICES,
         permission: Permission.INVOICE_READ,

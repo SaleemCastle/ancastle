@@ -227,6 +227,7 @@ components:
                         [
                             ORDER_CONFIRMED,
                             ORDER_CANCELLED,
+                            ORDER_DELIVERY_REMINDER,
                             DELIVERY_DISPATCHED,
                             DELIVERY_COMPLETED,
                             DELIVERY_PARTIAL,
@@ -234,6 +235,8 @@ components:
                             DELIVERY_CANCELLED,
                             DELIVERY_RESCHEDULED,
                             INVOICE_ISSUED,
+                            INVOICE_DUE_REMINDER,
+                            INVOICE_OVERDUE_REMINDER,
                             PAYMENT_VERIFIED,
                             PAYMENT_REVERSED,
                             EXPENSE_POSTED,
@@ -242,6 +245,9 @@ components:
                             EXPENSE_PAYMENT_REVERSED,
                             POULTRY_MORTALITY_RECORDED,
                             INVENTORY_LOW_STOCK,
+                            FLOCK_MATURITY_DUE,
+                            FLOCK_MORTALITY_THRESHOLD,
+                            FLOCK_FEED_INACTIVITY,
                         ]
                 severity: { type: string, enum: [INFORMATIONAL, ACTION_REQUIRED] }
                 channel: { type: string, enum: [IN_APP] }
@@ -255,12 +261,17 @@ components:
                             enum:
                                 [
                                     ORDER_EVENT,
+                                    ORDER_DELIVERY_REMINDER,
                                     DELIVERY_EVENT,
                                     INVOICE_LIFECYCLE_EVENT,
+                                    INVOICE_DUE_REMINDER,
+                                    INVOICE_OVERDUE_REMINDER,
                                     PAYMENT_LIFECYCLE_EVENT,
                                     EXPENSE_LIFECYCLE_EVENT,
                                     EXPENSE_PAYMENT_EVENT,
                                     MORTALITY_EVENT,
+                                    INVENTORY_MOVEMENT,
+                                    FLOCK_REMINDER,
                                 ]
                         id: { type: string, format: uuid }
                 occurredAt: { type: string, format: date-time }

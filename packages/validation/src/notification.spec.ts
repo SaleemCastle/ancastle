@@ -31,6 +31,26 @@ describe('notification shared contracts', () => {
         ).toMatchObject({ eventType: 'DELIVERY_PARTIAL', farmId: ids.farmId });
     });
 
+    it('accepts organization-scoped sales and receivables reminders', () => {
+        for (const [eventType, sourceType] of [
+            ['ORDER_DELIVERY_REMINDER', 'ORDER_DELIVERY_REMINDER'],
+            ['INVOICE_DUE_REMINDER', 'INVOICE_DUE_REMINDER'],
+            ['INVOICE_OVERDUE_REMINDER', 'INVOICE_OVERDUE_REMINDER'],
+        ] as const) {
+            expect(
+                notificationEventInputSchema.safeParse({
+                    organizationId: ids.organizationId,
+                    farmId: null,
+                    eventType,
+                    sourceType,
+                    sourceId: ids.sourceId,
+                    deduplicationKey: `${eventType}:${ids.sourceId}:2026-12-13`,
+                    occurredAt,
+                }).success,
+            ).toBe(true);
+        }
+    });
+
     it('rejects extra fields, mismatched source types, and invalid tenant scope', () => {
         const valid = {
             organizationId: ids.organizationId,
