@@ -1,0 +1,33 @@
+$kind: http-example
+name: Authentication required.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/reports/inventory?page=1&pageSize=20'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+    queryParams:
+        page: '1'
+        pageSize: '20'
+    pathVariables:
+        - key: organizationId
+          value: c6bb1bab-2a54-41e7-9dfa-5401a78054a4
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: c6bb1bab-2a54-41e7-9dfa-5401a78054a4
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 401
+    statusText: Unauthorized
+    headers:
+        Content-Type: text/plain
+    body:
+        type: text
+        content: ''
+order: 2000

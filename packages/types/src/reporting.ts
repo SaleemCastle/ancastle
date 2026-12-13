@@ -1,5 +1,6 @@
 import type { PaginationMeta } from './api.js';
-import type { InventoryUnit } from './index.js';
+import type { InventoryCategory, InventoryUnit } from './index.js';
+import type { FlockWithMetricsV2 } from './sales-v2.js';
 
 export const REPORT_DATE_TIME_ZONE = 'America/Jamaica' as const;
 
@@ -133,4 +134,44 @@ export interface PaginatedReportResponse<T> {
     meta: PaginationMeta & {
         report: ReportMetadata;
     };
+}
+
+export interface InventoryPerformanceReportRow {
+    item: {
+        id: string;
+        code: string;
+        name: string;
+        unit: InventoryUnit;
+        category: InventoryCategory;
+        lowStockThreshold: string | null;
+    };
+    /** Null when no movement history exists to establish a stock balance. */
+    stockOnHand: string | null;
+    stockAvailability: 'AVAILABLE' | 'UNAVAILABLE';
+    stockReason: 'MISSING_SOURCE_DATA' | null;
+    stockStatus: 'HEALTHY' | 'LOW' | 'OUT_OF_STOCK' | 'UNMONITORED' | 'UNAVAILABLE';
+    movementCount: number;
+    movementQuantities: {
+        RECEIPT: string;
+        ISSUE: string;
+        ADJUSTMENT: string;
+    };
+    usageLast30Days: string;
+}
+
+export interface InventoryPerformanceReport {
+    rows: InventoryPerformanceReportRow[];
+    pagination: PaginationMeta;
+    summary: {
+        itemCount: number;
+        lowStockItemCount: number;
+        outOfStockItemCount: number;
+        unmonitoredItemCount: number;
+        unavailableStockItemCount: number;
+    };
+}
+
+export interface FlockPerformanceReport {
+    rows: FlockWithMetricsV2[];
+    pagination: PaginationMeta;
 }

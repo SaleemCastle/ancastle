@@ -8,3 +8,5 @@ workflows:
           collection: ../postman/collections/Notifications
         - spec: ../postman/specs/inventory.yaml
           collection: ../postman/collections/Inventory
+        - spec: ../postman/specs/performance-reports.yaml
+          collection: ../postman/collections/Performance Reports

@@ -1,0 +1,31 @@
+$kind: http-request
+url: '{{baseUrl}}/organizations/{{organizationId}}/farms/{{farmId}}/reports/flocks?page=1&pageSize=20'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    - key: page
+      value: '1'
+    - key: pageSize
+      value: '20'
+pathVariables:
+    - key: organizationId
+      value: '{{organizationId}}'
+    - key: farmId
+      value: '{{farmId}}'
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          const body = pm.response.json();
+          pm.test('Flock report uses the current ledger snapshot and a calendar age date', () => {
+            pm.expect(pm.response.code).to.equal(200);
+            pm.expect(body.data.report.rows).to.be.an('array');
+            pm.expect(body.data.metadata.dateMode).to.equal('CURRENT_STATE');
+            pm.expect(body.data.metadata.asOfDate).to.equal(null);
+            for (const row of body.data.report.rows) {
+              pm.expect(row.metrics.ageAndMaturityAsOfDate).to.match(/^\d{4}-\d{2}-\d{2}$/);
+            }
+          });
+settings: {}
+order: 2000

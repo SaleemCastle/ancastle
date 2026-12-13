@@ -1,0 +1,3 @@
+$kind: collection
+name: organizations/{organizationId}/farms/{farmId}/reports
+order: 1000
