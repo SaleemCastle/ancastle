@@ -1211,6 +1211,19 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
           event.stopId === stopId && event.action === 'FAIL',
       ),
     ).toHaveLength(1);
+    const failedEvents = events.body.data.filter(
+      (event: { id: string; stopId: string | null; action: string }) =>
+        event.stopId === stopId && event.action === 'FAIL',
+    );
+    expect(
+      await prisma.notificationOutboxEvent.count({
+        where: {
+          organizationId: context.organizationId,
+          eventType: 'DELIVERY_FAILED',
+          sourceId: { in: failedEvents.map((event: { id: string }) => event.id) },
+        },
+      }),
+    ).toBe(1);
   }, 20_000);
 
   it('fulfils one order at two farms and redacts all sources from commercial reads', async () => {
