@@ -33,11 +33,7 @@ export const REPORT_METRIC_UNITS = [
 ] as const;
 export type ReportMetricUnit = (typeof REPORT_METRIC_UNITS)[number];
 
-export const REPORT_METRIC_AVAILABILITY = [
-    'AVAILABLE',
-    'PARTIAL',
-    'UNAVAILABLE',
-] as const;
+export const REPORT_METRIC_AVAILABILITY = ['AVAILABLE', 'PARTIAL', 'UNAVAILABLE'] as const;
 export type ReportMetricAvailability = (typeof REPORT_METRIC_AVAILABILITY)[number];
 
 export const REPORT_UNAVAILABLE_REASONS = [
