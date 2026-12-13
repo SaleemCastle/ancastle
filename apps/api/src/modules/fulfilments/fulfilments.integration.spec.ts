@@ -1220,7 +1220,9 @@ describe('Atomic fulfilment API and concurrency (PostgreSQL)', () => {
         where: {
           organizationId: context.organizationId,
           eventType: 'DELIVERY_FAILED',
-          sourceId: { in: failedEvents.map((event: { id: string }) => event.id) },
+          sourceId: {
+            in: failedEvents.map((event: { id: string }) => event.id),
+          },
         },
       }),
     ).toBe(1);
