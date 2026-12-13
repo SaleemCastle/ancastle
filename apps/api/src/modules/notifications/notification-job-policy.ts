@@ -27,6 +27,7 @@ export function notificationEventPolicy(
     case NotificationEventType.DELIVERY_FAILED:
     case NotificationEventType.DELIVERY_CANCELLED:
     case NotificationEventType.DELIVERY_RESCHEDULED:
+    case NotificationEventType.DELIVERY_OVERDUE_REMINDER:
       return {
         category: NotificationCategory.DELIVERY,
         permission: Permission.DELIVERY_DIRECTORY_READ,
