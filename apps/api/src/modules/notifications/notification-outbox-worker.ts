@@ -399,7 +399,11 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
     const runs = await this.prisma.deliveryRun.findMany({
       where: {
         status: {
-          in: [DeliveryStatus.PLANNED, DeliveryStatus.READY, DeliveryStatus.IN_TRANSIT],
+          in: [
+            DeliveryStatus.PLANNED,
+            DeliveryStatus.READY,
+            DeliveryStatus.IN_TRANSIT,
+          ],
         },
         scheduledDate: { lt: todayUtc },
         organization: { isActive: true },
