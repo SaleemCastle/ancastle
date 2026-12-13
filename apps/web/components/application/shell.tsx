@@ -391,7 +391,7 @@ export async function ApplicationShell({
                                     className="text-muted-foreground transition-transform group-open:rotate-180"
                                     aria-hidden="true"
                                 >
-                                    â–¾
+                                    ▾
                                 </span>
                             </summary>
                             <div className="space-y-3 px-2 pb-2 pt-3">
@@ -458,4 +458,3 @@ export async function ApplicationShell({
         </ApplicationContextProvider>
     );
 }
-
