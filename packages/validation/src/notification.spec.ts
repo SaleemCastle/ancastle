@@ -29,6 +29,17 @@ describe('notification shared contracts', () => {
                 occurredAt,
             }),
         ).toMatchObject({ eventType: 'DELIVERY_PARTIAL', farmId: ids.farmId });
+        expect(
+            notificationEventInputSchema.safeParse({
+                organizationId: ids.organizationId,
+                farmId: ids.farmId,
+                eventType: 'DELIVERY_OVERDUE_REMINDER',
+                sourceType: 'DELIVERY_OVERDUE_REMINDER',
+                sourceId: ids.sourceId,
+                deduplicationKey: `delivery-overdue:${ids.sourceId}:2026-12-12`,
+                occurredAt,
+            }).success,
+        ).toBe(true);
     });
 
     it('accepts organization-scoped sales and receivables reminders', () => {
