@@ -40,7 +40,7 @@ export function NotificationPreferenceForm({
                 </select>
             </div>
             <Button type="submit" variant="outline" disabled={pending}>
-                {pending ? 'Savingâ€¦' : 'Save'}
+                {pending ? 'Saving…' : 'Save'}
             </Button>
             {state.error && (
                 <p role="alert" className="w-full text-sm text-destructive">
@@ -55,4 +55,3 @@ export function NotificationPreferenceForm({
         </form>
     );
 }
-
