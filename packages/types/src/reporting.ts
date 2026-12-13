@@ -1,0 +1,136 @@
+import type { PaginationMeta } from './api.js';
+import type { InventoryUnit } from './index.js';
+
+export const REPORT_DATE_TIME_ZONE = 'America/Jamaica' as const;
+
+export const REPORT_TIME_GRAINS = ['DAY', 'WEEK', 'MONTH'] as const;
+export type ReportTimeGrain = (typeof REPORT_TIME_GRAINS)[number];
+
+export const REPORT_DIMENSIONS = [
+    'FARM',
+    'CATEGORY',
+    'ATTRIBUTION',
+    'INVENTORY_ITEM',
+    'FLOCK',
+    'CUSTOMER',
+    'PRODUCT',
+    'ORDER_STATE',
+    'INVOICE_STATUS',
+    'AGING_BUCKET',
+    'DELIVERY_OUTCOME',
+] as const;
+export type ReportDimension = (typeof REPORT_DIMENSIONS)[number];
+
+export const REPORT_DATE_MODES = ['CURRENT_STATE', 'PERIOD', 'AS_OF_DATE'] as const;
+export type ReportDateMode = (typeof REPORT_DATE_MODES)[number];
+
+export const REPORT_METRIC_UNITS = [
+    'COUNT',
+    'JMD',
+    'PERCENTAGE_POINTS',
+    'DAYS',
+    'QUANTITY',
+] as const;
+export type ReportMetricUnit = (typeof REPORT_METRIC_UNITS)[number];
+
+export const REPORT_METRIC_AVAILABILITY = ['AVAILABLE', 'PARTIAL', 'UNAVAILABLE'] as const;
+export type ReportMetricAvailability = (typeof REPORT_METRIC_AVAILABILITY)[number];
+
+export const REPORT_UNAVAILABLE_REASONS = [
+    'MISSING_SOURCE_DATA',
+    'INCOMPLETE_SOURCE_HISTORY',
+    'MISSING_BUSINESS_DATE',
+    'UNSUPPORTED_HISTORICAL_CUTOFF',
+    'SOURCE_WORKFLOW_DISABLED',
+    'BASIS_NOT_APPROVED',
+] as const;
+export type ReportUnavailableReason = (typeof REPORT_UNAVAILABLE_REASONS)[number];
+
+export const REPORT_METRIC_DATE_BASES = [
+    'BUSINESS_DATE',
+    'EVENT_TIMESTAMP',
+    'CURRENT_STATE',
+    'AS_OF_DATE',
+] as const;
+export type ReportMetricDateBasis = (typeof REPORT_METRIC_DATE_BASES)[number];
+
+export interface ReportDateRange {
+    fromDate: string;
+    toDate: string;
+}
+
+export interface ReportingFilters {
+    fromDate?: string;
+    toDate?: string;
+    asOfDate?: string;
+    farmId?: string;
+    timeGrain?: ReportTimeGrain;
+    dimensions?: ReportDimension[];
+    page: number;
+    pageSize: number;
+}
+
+export interface ReportMetadata {
+    generatedAt: string;
+    timeZone: typeof REPORT_DATE_TIME_ZONE;
+    dateMode: ReportDateMode;
+    period: ReportDateRange | null;
+    asOfDate: string | null;
+    farmId: string | null;
+    timeGrain: ReportTimeGrain | null;
+    dimensions: ReportDimension[];
+    consistentSnapshot: true;
+}
+
+export type ReportMetric =
+    | {
+          key: string;
+          label: string;
+          unit: ReportMetricUnit;
+          currency: 'JMD' | null;
+          quantityUnit: InventoryUnit | 'BIRDS' | null;
+          dateBasis: ReportMetricDateBasis;
+          availability: 'AVAILABLE';
+          value: string;
+          reason: null;
+      }
+    | {
+          key: string;
+          label: string;
+          unit: ReportMetricUnit;
+          currency: 'JMD' | null;
+          quantityUnit: InventoryUnit | 'BIRDS' | null;
+          dateBasis: ReportMetricDateBasis;
+          availability: 'PARTIAL';
+          value: string;
+          reason: ReportUnavailableReason;
+      }
+    | {
+          key: string;
+          label: string;
+          unit: ReportMetricUnit;
+          currency: 'JMD' | null;
+          quantityUnit: InventoryUnit | 'BIRDS' | null;
+          dateBasis: ReportMetricDateBasis;
+          availability: 'UNAVAILABLE';
+          value: null;
+          reason: ReportUnavailableReason;
+      };
+
+export interface ReportPayload {
+    metrics: ReportMetric[];
+}
+
+export interface ReportResponse<T> {
+    data: {
+        report: T;
+        metadata: ReportMetadata;
+    };
+}
+
+export interface PaginatedReportResponse<T> {
+    data: T[];
+    meta: PaginationMeta & {
+        report: ReportMetadata;
+    };
+}
