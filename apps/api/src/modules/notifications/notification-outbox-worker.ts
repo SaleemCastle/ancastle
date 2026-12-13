@@ -6,10 +6,12 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  DeliveryStatus,
   NotificationEventType,
   NotificationJobStatus,
   NotificationSeverity,
   NotificationSourceType,
+  OrderState,
   type NotificationOutboxEvent,
   type Prisma,
 } from '../../generated/prisma/client.js';
@@ -26,6 +28,11 @@ import {
   maturityReminderDue,
   mortalityThresholdReached,
 } from './flock-reminder-policy.js';
+import {
+  calendarDateOffset,
+  invoiceHasOutstandingBalance,
+  scheduledReminderDue,
+} from './sales-reminder-policy.js';
 
 const POLL_INTERVAL_MS = 2_000;
 const SCHEDULER_LEASE_MS = 5_000;
@@ -34,6 +41,7 @@ const CLAIM_BATCH_SIZE = 20;
 const SCHEDULER_LOCK_KEY = 'ancastle:notifications:outbox-scheduler:v1';
 const FLOCK_REMINDER_LOCK_KEY = 'ancastle:notifications:flock-reminders:v1';
 const FLOCK_REMINDER_INTERVAL_MS = 60_000;
+const SALES_REMINDER_LOCK_KEY = 'ancastle:notifications:sales-reminders:v1';
 
 const RELEASE_LOCK_SCRIPT = `
   if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -97,6 +105,7 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
     try {
       jobs = await this.claimDueJobs();
       await this.reconcileFlockReminders();
+      await this.reconcileSalesReminders();
     } finally {
       await client.eval(RELEASE_LOCK_SCRIPT, {
         keys: [SCHEDULER_LOCK_KEY],
@@ -215,6 +224,151 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
             `flock-feed-inactivity:${flock.id}:${anchorId}:${flock.feedInactivityReminderDays}`,
           );
         }
+      }
+    }
+
+    if (events.length > 0) {
+      await this.prisma.notificationOutboxEvent.createMany({
+        data: events,
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  private async reconcileSalesReminders(): Promise<void> {
+    const client = this.redis.getClient();
+    const acquired = await client.set(SALES_REMINDER_LOCK_KEY, 'running', {
+      NX: true,
+      PX: FLOCK_REMINDER_INTERVAL_MS,
+    });
+    if (acquired !== 'OK') return;
+
+    const now = new Date();
+    const today = jamaicaCalendarDate(now);
+    const tomorrow = calendarDateOffset(today, 1);
+    const todayUtc = new Date(`${today}T00:00:00.000Z`);
+    const tomorrowUtc = new Date(`${tomorrow}T00:00:00.000Z`);
+    const orderReminderById = new Map<
+      string,
+      Prisma.NotificationOutboxEventCreateManyInput
+    >();
+    const runs = await this.prisma.deliveryRun.findMany({
+      where: {
+        status: { in: [DeliveryStatus.PLANNED, DeliveryStatus.READY] },
+        scheduledDate: { gte: todayUtc, lte: tomorrowUtc },
+        organization: { isActive: true },
+        farm: { isActive: true },
+        stops: {
+          some: {
+            status: { in: [DeliveryStatus.PLANNED, DeliveryStatus.READY] },
+            order: {
+              commercialState: OrderState.CONFIRMED,
+              organization: { isActive: true },
+            },
+          },
+        },
+      },
+      orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
+      select: {
+        organizationId: true,
+        scheduledDate: true,
+        stops: {
+          where: {
+            status: { in: [DeliveryStatus.PLANNED, DeliveryStatus.READY] },
+            order: {
+              commercialState: OrderState.CONFIRMED,
+              organization: { isActive: true },
+            },
+          },
+          select: { orderId: true },
+        },
+      },
+    });
+
+    for (const run of runs) {
+      const scheduledDate = run.scheduledDate.toISOString().slice(0, 10);
+      const reminderDate = calendarDateOffset(scheduledDate, -1);
+      if (!scheduledReminderDue(reminderDate, now)) continue;
+
+      for (const stop of run.stops) {
+        if (orderReminderById.has(stop.orderId)) continue;
+        orderReminderById.set(stop.orderId, {
+          organizationId: run.organizationId,
+          farmId: null,
+          eventType: NotificationEventType.ORDER_DELIVERY_REMINDER,
+          severity: NotificationSeverity.INFORMATIONAL,
+          sourceType: NotificationSourceType.ORDER_DELIVERY_REMINDER,
+          sourceId: stop.orderId,
+          occurrenceKey: reminderDate,
+          deduplicationKey: `order-delivery-reminder:${stop.orderId}:${scheduledDate}`,
+          occurredAt: now,
+        });
+      }
+    }
+
+    const invoiceStartDate = calendarDateOffset(today, -2);
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        status: 'ISSUED',
+        dueAt: {
+          gte: new Date(`${invoiceStartDate}T00:00:00.000Z`),
+          lte: todayUtc,
+        },
+        organization: { isActive: true },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        dueAt: true,
+        grossAmount: true,
+        paymentAllocations: {
+          select: {
+            amount: true,
+            reversals: { select: { id: true } },
+          },
+        },
+      },
+    });
+
+    const events = [...orderReminderById.values()];
+    for (const invoice of invoices) {
+      const dueDate = invoice.dueAt.toISOString().slice(0, 10);
+      const hasOutstandingBalance = invoiceHasOutstandingBalance(
+        invoice.grossAmount.toFixed(2),
+        invoice.paymentAllocations.map((allocation) => ({
+          amount: allocation.amount.toFixed(2),
+          reversed: allocation.reversals.length > 0,
+        })),
+      );
+      if (!hasOutstandingBalance) continue;
+
+      if (scheduledReminderDue(dueDate, now)) {
+        events.push({
+          organizationId: invoice.organizationId,
+          farmId: null,
+          eventType: NotificationEventType.INVOICE_DUE_REMINDER,
+          severity: NotificationSeverity.INFORMATIONAL,
+          sourceType: NotificationSourceType.INVOICE_DUE_REMINDER,
+          sourceId: invoice.id,
+          occurrenceKey: dueDate,
+          deduplicationKey: `invoice-due-reminder:${invoice.id}:${dueDate}`,
+          occurredAt: now,
+        });
+      }
+
+      const overdueDate = calendarDateOffset(dueDate, 1);
+      if (scheduledReminderDue(overdueDate, now)) {
+        events.push({
+          organizationId: invoice.organizationId,
+          farmId: null,
+          eventType: NotificationEventType.INVOICE_OVERDUE_REMINDER,
+          severity: NotificationSeverity.INFORMATIONAL,
+          sourceType: NotificationSourceType.INVOICE_OVERDUE_REMINDER,
+          sourceId: invoice.id,
+          occurrenceKey: overdueDate,
+          deduplicationKey: `invoice-overdue-reminder:${invoice.id}:${overdueDate}`,
+          occurredAt: now,
+        });
       }
     }
 

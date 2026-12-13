@@ -21,6 +21,12 @@ describe('notification job policy', () => {
       permission: Permission.ORDER_READ,
     });
     expect(
+      notificationEventPolicy(NotificationEventType.ORDER_DELIVERY_REMINDER),
+    ).toEqual({
+      category: NotificationCategory.ORDERS,
+      permission: Permission.ORDER_READ,
+    });
+    expect(
       notificationEventPolicy(NotificationEventType.DELIVERY_DISPATCHED),
     ).toEqual({
       category: NotificationCategory.DELIVERY,
@@ -32,6 +38,15 @@ describe('notification job policy', () => {
       category: NotificationCategory.INVOICES,
       permission: Permission.INVOICE_READ,
     });
+    for (const eventType of [
+      NotificationEventType.INVOICE_DUE_REMINDER,
+      NotificationEventType.INVOICE_OVERDUE_REMINDER,
+    ]) {
+      expect(notificationEventPolicy(eventType)).toEqual({
+        category: NotificationCategory.INVOICES,
+        permission: Permission.INVOICE_READ,
+      });
+    }
     expect(
       notificationEventPolicy(NotificationEventType.PAYMENT_REVERSED),
     ).toEqual({

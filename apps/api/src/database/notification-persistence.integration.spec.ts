@@ -71,6 +71,33 @@ describe('M9-02 notification persistence (isolated PostgreSQL)', () => {
           },
         }),
       ).rejects.toMatchObject({ code: 'P2002' });
+      const scheduledReminder = {
+        organizationId: organization.id,
+        farmId: null,
+        eventType: 'ORDER_DELIVERY_REMINDER' as const,
+        severity: 'INFORMATIONAL' as const,
+        sourceType: 'ORDER_DELIVERY_REMINDER' as const,
+        sourceId,
+        occurrenceKey: '2026-12-13',
+        deduplicationKey: `order-reminder:${sourceId}:2026-12-13`,
+        occurredAt,
+      };
+      await prisma.notificationOutboxEvent.create({ data: scheduledReminder });
+      await prisma.notificationOutboxEvent.create({
+        data: {
+          ...scheduledReminder,
+          occurrenceKey: '2026-12-14',
+          deduplicationKey: `order-reminder:${sourceId}:2026-12-14`,
+        },
+      });
+      await expect(
+        prisma.notificationOutboxEvent.create({
+          data: {
+            ...scheduledReminder,
+            deduplicationKey: `order-reminder:${sourceId}:duplicate`,
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
       await expect(
         prisma.notificationOutboxEvent.create({
           data: {
