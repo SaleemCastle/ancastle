@@ -200,4 +200,50 @@ describe('NotificationOutboxWorker', () => {
       }),
     );
   });
+
+  it('reconciles one farm-scoped overdue delivery reminder after 09:00 Jamaica time', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-14T14:00:00.000Z'));
+    prisma.deliveryRun.findMany.mockResolvedValueOnce([
+      {
+        id: 'run-1',
+        organizationId: 'organization-1',
+        farmId: 'farm-1',
+        scheduledDate: new Date('2026-12-12T00:00:00.000Z'),
+      },
+    ]);
+
+    try {
+      await (
+        worker as unknown as {
+          reconcileOverdueDeliveryReminders: () => Promise<void>;
+        }
+      ).reconcileOverdueDeliveryReminders();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(prisma.deliveryRun.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          scheduledDate: { lt: new Date('2026-12-14T00:00:00.000Z') },
+          status: { in: ['PLANNED', 'READY', 'IN_TRANSIT'] },
+        }),
+      }),
+    );
+    expect(prisma.notificationOutboxEvent.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          organizationId: 'organization-1',
+          farmId: 'farm-1',
+          eventType: 'DELIVERY_OVERDUE_REMINDER',
+          severity: 'ACTION_REQUIRED',
+          sourceId: 'run-1',
+          occurrenceKey: '2026-12-12',
+          deduplicationKey: 'delivery-overdue-reminder:run-1:2026-12-12',
+        }),
+      ],
+      skipDuplicates: true,
+    });
+  });
 });
