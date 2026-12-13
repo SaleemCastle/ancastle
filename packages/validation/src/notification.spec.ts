@@ -193,4 +193,3 @@ describe('notification shared contracts', () => {
         ).toBe(true);
     });
 });
-
