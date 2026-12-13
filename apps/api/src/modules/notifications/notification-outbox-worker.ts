@@ -42,7 +42,8 @@ const SCHEDULER_LOCK_KEY = 'ancastle:notifications:outbox-scheduler:v1';
 const FLOCK_REMINDER_LOCK_KEY = 'ancastle:notifications:flock-reminders:v1';
 const FLOCK_REMINDER_INTERVAL_MS = 60_000;
 const SALES_REMINDER_LOCK_KEY = 'ancastle:notifications:sales-reminders:v1';
-const DELIVERY_REMINDER_LOCK_KEY = 'ancastle:notifications:delivery-reminders:v1';
+const DELIVERY_REMINDER_LOCK_KEY =
+  'ancastle:notifications:delivery-reminders:v1';
 
 const RELEASE_LOCK_SCRIPT = `
   if redis.call('get', KEYS[1]) == ARGV[1] then
