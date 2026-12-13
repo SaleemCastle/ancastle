@@ -97,4 +97,3 @@ export async function updateNotificationPreferenceAction(
         return { success: 'Notification preference saved.', refresh: true };
     });
 }
-
