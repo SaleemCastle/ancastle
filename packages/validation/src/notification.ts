@@ -246,6 +246,8 @@ export const notificationListResponseSchema = z
     })
     .strict();
 
+export const notificationResponseSchema = z.object({ data: notificationSchema }).strict();
+
 export const notificationUnreadCountResponseSchema = z
     .object({
         data: z.object({ unreadCount: z.number().int().nonnegative() }).strict(),
@@ -272,6 +274,10 @@ export const notificationPreferenceListResponseSchema = z
     .object({
         data: z.array(notificationPreferenceSchema),
     })
+    .strict();
+
+export const notificationPreferenceResponseSchema = z
+    .object({ data: notificationPreferenceSchema })
     .strict();
 
 /** Missing preference rows use the approved default: enabled. */

@@ -4,6 +4,8 @@ import {
     notificationJobSchema,
     notificationQuerySchema,
     notificationPreferenceSchema,
+    notificationPreferenceResponseSchema,
+    notificationResponseSchema,
     notificationSchema,
     updateNotificationPreferenceSchema,
 } from './notification.js';
@@ -112,6 +114,9 @@ describe('notification shared contracts', () => {
             eventType: 'PAYMENT_REVERSED',
             severity: 'ACTION_REQUIRED',
         });
+        expect(notificationResponseSchema.parse({ data: notification }).data.eventType).toBe(
+            'PAYMENT_REVERSED',
+        );
         expect(
             notificationSchema.safeParse({ ...notification, organizationId: ids.organizationId })
                 .success,
@@ -136,6 +141,11 @@ describe('notification shared contracts', () => {
                 category: 'DELIVERY',
                 inAppEnabled: true,
                 updatedAt: null,
+            }).success,
+        ).toBe(true);
+        expect(
+            notificationPreferenceResponseSchema.safeParse({
+                data: { category: 'DELIVERY', inAppEnabled: true, updatedAt: null },
             }).success,
         ).toBe(true);
         expect(

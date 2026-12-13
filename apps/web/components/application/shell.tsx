@@ -13,17 +13,19 @@ import {
     ShoppingCart,
     ReceiptText,
     ChartNoAxesColumn,
+    Bell,
 } from 'lucide-react';
 import type { ApplicationOrganization } from '@ancastle/types';
 import { LogoutForm } from '@/components/logout-form';
 import { Button } from '@/components/ui/button';
 import { applicationHref } from '@/lib/application/selection';
+import { getNotificationUnreadCount } from '@/lib/notifications/api';
 import { ApplicationContextProvider, type ApplicationViewContext } from './context-provider';
 
 const selectClass =
     'h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm shadow-sm outline-none transition focus-visible:ring-2 focus-visible:ring-ring';
 
-export function ApplicationShell({
+export async function ApplicationShell({
     context,
     organizations,
     children,
@@ -35,6 +37,7 @@ export function ApplicationShell({
     children: React.ReactNode;
 }) {
     const { user, current, farm } = context;
+    const unreadCount = current ? await getNotificationUnreadCount(current.organization.id) : null;
     const navigationClass = (path: string) =>
         'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ' +
         (activePath === path
@@ -418,6 +421,33 @@ export function ApplicationShell({
                             <span className="hidden max-w-[45%] truncate rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:block">
                                 {farm ? farm.name : current.membership.role}
                             </span>
+                        )}
+                        {current && (
+                            <Link
+                                href={applicationHref(
+                                    '/app/notifications',
+                                    current.organization.id,
+                                    farm?.id,
+                                )}
+                                prefetch={false}
+                                aria-current={
+                                    activePath.startsWith('/app/notifications') ? 'page' : undefined
+                                }
+                                aria-label={
+                                    unreadCount === null
+                                        ? 'Notifications'
+                                        : `Notifications, ${unreadCount} unread`
+                                }
+                                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                <Bell className="size-4" aria-hidden="true" />
+                                <span className="hidden sm:inline">Notifications</span>
+                                {unreadCount !== null && (
+                                    <span className="min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-xs font-semibold leading-4 text-primary-foreground tabular-nums">
+                                        {unreadCount}
+                                    </span>
+                                )}
+                            </Link>
                         )}
                     </header>
                     <main className="mx-auto w-full max-w-screen-2xl p-5 sm:p-8 lg:p-10">
