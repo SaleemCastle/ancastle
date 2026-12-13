@@ -852,7 +852,7 @@ export class DeliveryRunsService {
               }),
             ),
           };
-          await tx.deliveryEvent.create({
+          const deliveryEvent = await tx.deliveryEvent.create({
             data: {
               organizationId: context.organizationId,
               farmId,
@@ -876,6 +876,24 @@ export class DeliveryRunsService {
               afterState: afterStop,
             },
           });
+          if (input.action === 'PARTIAL' || input.action === 'FAIL') {
+            const eventType =
+              input.action === 'PARTIAL'
+                ? NotificationEventType.DELIVERY_PARTIAL
+                : NotificationEventType.DELIVERY_FAILED;
+            await tx.notificationOutboxEvent.create({
+              data: {
+                organizationId: context.organizationId,
+                farmId,
+                eventType,
+                severity: NotificationSeverity.ACTION_REQUIRED,
+                sourceType: NotificationSourceType.DELIVERY_EVENT,
+                sourceId: deliveryEvent.id,
+                deduplicationKey: `delivery-outcome:${deliveryEvent.id}`,
+                occurredAt: deliveryEvent.createdAt,
+              },
+            });
+          }
           if (runStatus !== run.status) {
             const aggregateAction =
               runStatus === DeliveryStatus.PARTIALLY_COMPLETED
@@ -1477,7 +1495,7 @@ export class DeliveryRunsService {
                 ? run.assignedVehicleId
                 : mutation.data.assignedVehicleId,
           };
-          const deliveryEvent = await tx.deliveryEvent.create({
+          await tx.deliveryEvent.create({
             data: {
               organizationId: context.organizationId,
               farmId,
@@ -1498,24 +1516,6 @@ export class DeliveryRunsService {
               afterState: after,
             },
           });
-          if (input.action === 'PARTIAL' || input.action === 'FAIL') {
-            const eventType =
-              input.action === 'PARTIAL'
-                ? NotificationEventType.DELIVERY_PARTIAL
-                : NotificationEventType.DELIVERY_FAILED;
-            await tx.notificationOutboxEvent.create({
-              data: {
-                organizationId: context.organizationId,
-                farmId,
-                eventType,
-                severity: NotificationSeverity.ACTION_REQUIRED,
-                sourceType: NotificationSourceType.DELIVERY_EVENT,
-                sourceId: deliveryEvent.id,
-                deduplicationKey: `delivery-outcome:${deliveryEvent.id}`,
-                occurredAt: deliveryEvent.createdAt,
-              },
-            });
-          }
           await this.receipt(
             tx,
             context,
