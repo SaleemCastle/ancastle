@@ -168,3 +168,4 @@ export * from './sales.js';
 export * from './sales-v2.js';
 export * from './delivery.js';
 export * from './notification.js';
+export * from './reporting.js';
