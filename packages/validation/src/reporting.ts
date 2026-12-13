@@ -14,8 +14,8 @@ import { paginationQuerySchema } from './pagination.js';
 import { resourceIdSchema } from './organization-farm.js';
 
 const calendarDateSchema = z.iso.date();
-const decimalStringSchema = z.string().regex(/^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$/);
-const jmdStringSchema = z.string().regex(/^-?(?:0|[1-9]\\d*)\\.\\d{2}$/);
+const decimalStringSchema = z.string().regex(/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/);
+const jmdStringSchema = z.string().regex(/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/);
 
 function validateDateScope(
     value: { fromDate?: string; toDate?: string; asOfDate?: string },
@@ -154,7 +154,7 @@ export const reportMetricSchema = z
             });
         }
 
-        if (metric.unit === 'COUNT' && metric.value !== null && !/^\\d+$/.test(metric.value)) {
+        if (metric.unit === 'COUNT' && metric.value !== null && !/^[0-9]+$/.test(metric.value)) {
             context.addIssue({
                 code: 'custom',
                 path: ['value'],
