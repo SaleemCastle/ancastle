@@ -33,6 +33,7 @@ const farmScopedEvents = new Set<NotificationEventType>([
   NotificationEventType.DELIVERY_FAILED,
   NotificationEventType.DELIVERY_CANCELLED,
   NotificationEventType.DELIVERY_RESCHEDULED,
+  NotificationEventType.DELIVERY_OVERDUE_REMINDER,
   NotificationEventType.POULTRY_MORTALITY_RECORDED,
   NotificationEventType.FLOCK_MATURITY_DUE,
   NotificationEventType.FLOCK_MORTALITY_THRESHOLD,

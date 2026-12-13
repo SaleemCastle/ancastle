@@ -42,6 +42,8 @@ const SCHEDULER_LOCK_KEY = 'ancastle:notifications:outbox-scheduler:v1';
 const FLOCK_REMINDER_LOCK_KEY = 'ancastle:notifications:flock-reminders:v1';
 const FLOCK_REMINDER_INTERVAL_MS = 60_000;
 const SALES_REMINDER_LOCK_KEY = 'ancastle:notifications:sales-reminders:v1';
+const DELIVERY_REMINDER_LOCK_KEY =
+  'ancastle:notifications:delivery-reminders:v1';
 
 const RELEASE_LOCK_SCRIPT = `
   if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -106,6 +108,7 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
       jobs = await this.claimDueJobs();
       await this.reconcileFlockReminders();
       await this.reconcileSalesReminders();
+      await this.reconcileOverdueDeliveryReminders();
     } finally {
       await client.eval(RELEASE_LOCK_SCRIPT, {
         keys: [SCHEDULER_LOCK_KEY],
@@ -370,6 +373,66 @@ export class NotificationOutboxWorker implements OnModuleInit, OnModuleDestroy {
           occurredAt: now,
         });
       }
+    }
+
+    if (events.length > 0) {
+      await this.prisma.notificationOutboxEvent.createMany({
+        data: events,
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  private async reconcileOverdueDeliveryReminders(): Promise<void> {
+    const client = this.redis.getClient();
+    const acquired = await client.set(DELIVERY_REMINDER_LOCK_KEY, 'running', {
+      NX: true,
+      PX: FLOCK_REMINDER_INTERVAL_MS,
+    });
+    if (acquired !== 'OK') return;
+
+    const now = new Date();
+    const today = jamaicaCalendarDate(now);
+    if (!scheduledReminderDue(today, now)) return;
+
+    const todayUtc = new Date(`${today}T00:00:00.000Z`);
+    const runs = await this.prisma.deliveryRun.findMany({
+      where: {
+        status: {
+          in: [
+            DeliveryStatus.PLANNED,
+            DeliveryStatus.READY,
+            DeliveryStatus.IN_TRANSIT,
+          ],
+        },
+        scheduledDate: { lt: todayUtc },
+        organization: { isActive: true },
+        farm: { isActive: true },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        farmId: true,
+        scheduledDate: true,
+      },
+      orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
+    });
+
+    const events: Prisma.NotificationOutboxEventCreateManyInput[] = [];
+    for (const run of runs) {
+      const scheduledDate = run.scheduledDate.toISOString().slice(0, 10);
+      if (calendarDaysBetween(scheduledDate, today) < 1) continue;
+      events.push({
+        organizationId: run.organizationId,
+        farmId: run.farmId,
+        eventType: NotificationEventType.DELIVERY_OVERDUE_REMINDER,
+        severity: NotificationSeverity.ACTION_REQUIRED,
+        sourceType: NotificationSourceType.DELIVERY_OVERDUE_REMINDER,
+        sourceId: run.id,
+        occurrenceKey: scheduledDate,
+        deduplicationKey: `delivery-overdue-reminder:${run.id}:${scheduledDate}`,
+        occurredAt: now,
+      });
     }
 
     if (events.length > 0) {

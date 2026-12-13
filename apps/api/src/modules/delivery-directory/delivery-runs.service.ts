@@ -37,6 +37,9 @@ import {
   DeliveryCommandOperation,
   DeliveryEventAction,
   DeliveryStatus,
+  NotificationEventType,
+  NotificationSeverity,
+  NotificationSourceType,
   Prisma,
 } from '../../generated/prisma/client.js';
 import { AuthorizationService } from '../authorization/authorization.service.js';
@@ -849,7 +852,7 @@ export class DeliveryRunsService {
               }),
             ),
           };
-          await tx.deliveryEvent.create({
+          const deliveryEvent = await tx.deliveryEvent.create({
             data: {
               organizationId: context.organizationId,
               farmId,
@@ -873,6 +876,24 @@ export class DeliveryRunsService {
               afterState: afterStop,
             },
           });
+          if (input.action === 'PARTIAL' || input.action === 'FAIL') {
+            const eventType =
+              input.action === 'PARTIAL'
+                ? NotificationEventType.DELIVERY_PARTIAL
+                : NotificationEventType.DELIVERY_FAILED;
+            await tx.notificationOutboxEvent.create({
+              data: {
+                organizationId: context.organizationId,
+                farmId,
+                eventType,
+                severity: NotificationSeverity.ACTION_REQUIRED,
+                sourceType: NotificationSourceType.DELIVERY_EVENT,
+                sourceId: deliveryEvent.id,
+                deduplicationKey: `delivery-outcome:${deliveryEvent.id}`,
+                occurredAt: deliveryEvent.createdAt,
+              },
+            });
+          }
           if (runStatus !== run.status) {
             const aggregateAction =
               runStatus === DeliveryStatus.PARTIALLY_COMPLETED
