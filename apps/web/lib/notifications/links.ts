@@ -58,4 +58,3 @@ export function notificationSourceHref(notification: Notification, organizationI
             return applicationHref('/app/notifications', organizationId);
     }
 }
-
