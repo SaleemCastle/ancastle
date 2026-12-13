@@ -250,7 +250,7 @@ export default function NotificationsPage({
                             className="flex items-center justify-between gap-4"
                         >
                             <p className="text-sm text-muted-foreground">
-                                Page {parsed.data.page} of {Math.max(result.meta.totalPages, 1)} Â·{' '}
+                                Page {parsed.data.page} of {Math.max(result.meta.totalPages, 1)} ·{' '}
                                 {result.meta.totalItems} total
                             </p>
                             <div className="flex gap-2">
@@ -278,4 +278,3 @@ export default function NotificationsPage({
         />
     );
 }
-
