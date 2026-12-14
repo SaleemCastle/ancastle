@@ -111,5 +111,8 @@ jobs:
               env:
                   ANCASTLE_E2E_SALES_FULFILMENT: '1'
 
+            - name: Validate reporting reconciliation in browser
+              run: pnpm --filter @ancastle/web test:e2e:reporting
+
             - name: Check formatting
               run: pnpm format:check
