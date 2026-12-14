@@ -112,11 +112,11 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
         ),
         exportLink.click(),
     ]);
-    expect(exportResponse.status()).toBe(200);
+    const csv = await exportResponse.text();
+    expect(exportResponse.status(), csv).toBe(200);
     expect(exportResponse.headers()['content-disposition']).toContain(
         'attachment; filename="sales-performance-report.csv"',
     );
-    const csv = await exportResponse.text();
     expect(csv).toContain('America/Jamaica');
     expect(csv).toContain('JMD');
     expect(csv).toContain('Reporting workflow customer');
