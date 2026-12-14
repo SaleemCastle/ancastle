@@ -60,4 +60,3 @@ describe('OrganizationReportsController authorization metadata', () => {
     ]);
   });
 });
-

@@ -14,4 +14,3 @@
 - Only currently posted, farm-attributed expenses linked to a run are included. Each M7 expense is included once from its original amount; shared/unallocated expenses remain outside farm/run totals.
 - Costs are filtered and grouped by expense `occurredOn`, independently of the run's scheduled date, and exposed by occurrence date and linked run. This preserves the M8 single-expense recognition policy without copying or allocating amounts.
 - Cost values are exact JMD decimal strings, aggregated in PostgreSQL numeric. No delivery fee, payment, inventory depletion, invoice, or accounting entry is created.
-

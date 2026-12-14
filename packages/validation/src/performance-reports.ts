@@ -403,4 +403,3 @@ export type FlockPerformanceReportQuery = z.infer<typeof flockPerformanceReportQ
 export type SalesPerformanceReportQuery = z.infer<typeof salesPerformanceReportQuerySchema>;
 export type FinancePerformanceReportQuery = z.infer<typeof financePerformanceReportQuerySchema>;
 export type DeliveryPerformanceReportQuery = z.infer<typeof deliveryPerformanceReportQuerySchema>;
-

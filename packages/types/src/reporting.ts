@@ -313,4 +313,3 @@ export interface DeliveryPerformanceReport {
     costsByOccurredDate: Array<{ occurredOn: string; amountJmd: string }>;
     costsByRun: Array<{ deliveryRunId: string; scheduledDate: string; amountJmd: string }>;
 }
-

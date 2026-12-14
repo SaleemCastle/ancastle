@@ -465,4 +465,3 @@ describe('performance reporting contracts', () => {
         ).toBe(false);
     });
 });
-

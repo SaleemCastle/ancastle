@@ -452,4 +452,3 @@ describe('FarmReportsService', () => {
     expect(customerQuery.values).toContain('org-a');
   });
 });
-

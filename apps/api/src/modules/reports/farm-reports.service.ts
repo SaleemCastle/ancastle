@@ -1098,4 +1098,3 @@ export class FarmReportsService {
     return { report: result, metadata: financeReportMetadata(input) };
   }
 }
-

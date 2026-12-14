@@ -813,4 +813,3 @@ components:
                 unappliedVerifiedCashJmd:
                     { type: string, pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$' }
                 aging: { $ref: '#/components/schemas/FinanceAging' }
-
