@@ -386,3 +386,4 @@ export const postFeedUsageV2Schema = postFeedUsageSchema;
 export type CreateInventoryMovementV2Input = z.infer<typeof createInventoryMovementV2Schema>;
 export type PostFeedUsageV2Input = z.infer<typeof postFeedUsageV2Schema>;
 export * from './reporting.js';
+export * from './performance-reports.js';

@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+    title: Ancastle Farm Performance Reports API
+    version: 1.0.0
+    description: Read-only farm inventory and flock performance reports from authoritative ledgers.
+servers:
+    - url: http://localhost:4000/api
+security:
+    - bearerAuth: []
+paths:
+    /organizations/{organizationId}/farms/{farmId}/reports/inventory:
+        parameters: &farmParameters
+            - name: organizationId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+            - name: farmId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        get:
+            operationId: getFarmInventoryPerformanceReport
+            summary: Inventory performance report
+            parameters:
+                - {
+                      name: page,
+                      in: query,
+                      required: false,
+                      schema: { type: integer, minimum: 1, default: 1 },
+                  }
+                - {
+                      name: pageSize,
+                      in: query,
+                      required: false,
+                      schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+                  }
+            responses:
+                '200':
+                    description: Current stock and signed movement totals by reason derived from the movement ledger. Quantities preserve each item's unit; historical balances are not reconstructed.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        required: [report, metadata]
+                                        properties:
+                                            report:
+                                                type: object
+                                                description: Current inventory source rows and summary counts.
+                                            metadata:
+                                                $ref: '#/components/schemas/ReportMetadata'
+                '401': { description: Authentication required. }
+                '403': { description: Active membership or assigned farm access required. }
+                '404': { description: Organization or farm not found in the caller's scope. }
+    /organizations/{organizationId}/farms/{farmId}/reports/flocks:
+        parameters: *farmParameters
+        get:
+            operationId: getFarmFlockPerformanceReport
+            summary: Flock performance report
+            parameters:
+                - name: ageAndMaturityAsOfDate
+                  in: query
+                  required: false
+                  description: Jamaica calendar date used for age and maturity only. Mortality, fulfilled birds, and feed remain current cumulative ledger totals.
+                  schema: { type: string, format: date }
+                - name: page
+                  in: query
+                  required: false
+                  schema: { type: integer, minimum: 1, default: 1 }
+                - name: pageSize
+                  in: query
+                  required: false
+                  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+            responses:
+                '200':
+                    description: Current cumulative flock metrics from mortality, fulfilment, and feed ledgers.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        required: [report, metadata]
+                                        properties:
+                                            report:
+                                                type: object
+                                                description: Paginated current flock rows and performance metrics.
+                                            metadata:
+                                                $ref: '#/components/schemas/ReportMetadata'
+                '400': { description: Invalid query. }
+                '401': { description: Authentication required. }
+                '403': { description: Active membership or assigned farm access required. }
+                '404': { description: Organization or farm not found in the caller's scope. }
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer
+    schemas:
+        ReportMetadata:
+            type: object
+            required:
+                [
+                    generatedAt,
+                    timeZone,
+                    dateMode,
+                    period,
+                    asOfDate,
+                    farmId,
+                    timeGrain,
+                    dimensions,
+                    consistentSnapshot,
+                ]
+            properties:
+                generatedAt: { type: string, format: date-time }
+                timeZone: { type: string, const: America/Jamaica }
+                dateMode: { type: string, enum: [CURRENT_STATE, PERIOD, AS_OF_DATE] }
+                period: { type: [object, 'null'] }
+                asOfDate: { type: [string, 'null'], format: date }
+                farmId: { type: [string, 'null'], format: uuid }
+                timeGrain: { type: [string, 'null'], enum: [DAY, WEEK, MONTH, null] }
+                dimensions: { type: array, items: { type: string } }
+                consistentSnapshot: { type: boolean, const: true }

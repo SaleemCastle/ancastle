@@ -19,6 +19,11 @@ import { FlocksService } from './flocks.service.js';
     MortalityService,
     FlocksService,
   ],
-  exports: [FeedUsageService, FlockMetricsService, MortalityService],
+  exports: [
+    FeedUsageService,
+    FlockMetricsService,
+    FlocksService,
+    MortalityService,
+  ],
 })
 export class PoultryModule {}

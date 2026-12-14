@@ -1,0 +1,13 @@
+$kind: collection
+description: Read-only farm inventory and flock performance reports from authoritative ledgers.
+variables:
+    baseUrl: http://localhost:4000/api
+    bearerToken: ''
+    organizationId: ''
+    farmId: ''
+auth:
+    - id: b7db280f-e21c-40c2-9899-2b4a4a945041
+      type: bearer
+      name: bearer auth
+      credentials:
+          token: '{{bearerToken}}'

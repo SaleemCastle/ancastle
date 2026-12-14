@@ -1,0 +1,54 @@
+$kind: http-example
+name: Current stock derived from signed movements. Quantities preserve each item's unit; history is not reconstructed.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/reports/inventory?page=1&pageSize=20'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        page: '1'
+        pageSize: '20'
+    pathVariables:
+        - key: organizationId
+          value: c6bb1bab-2a54-41e7-9dfa-5401a78054a4
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: c6bb1bab-2a54-41e7-9dfa-5401a78054a4
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "report": {},
+                "metadata": {
+                  "generatedAt": "1989-01-27T12:04:23.035Z",
+                  "timeZone": "string",
+                  "dateMode": "CURRENT_STATE",
+                  "period": {},
+                  "asOfDate": "1971-02-10",
+                  "farmId": "7d572e9d-590f-8393-3ade-05667e7dcd7c",
+                  "timeGrain": "MONTH",
+                  "dimensions": [
+                    "string",
+                    "string"
+                  ],
+                  "consistentSnapshot": false
+                }
+              }
+            }
+order: 1000

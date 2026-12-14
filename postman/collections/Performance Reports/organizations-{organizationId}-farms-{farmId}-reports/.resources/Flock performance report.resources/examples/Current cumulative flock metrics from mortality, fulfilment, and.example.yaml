@@ -1,0 +1,55 @@
+$kind: http-example
+name: Current cumulative flock metrics from mortality, fulfilment, and feed ledgers.
+request:
+    url: '{{baseUrl}}/organizations/:organizationId/farms/:farmId/reports/flocks?ageAndMaturityAsOfDate=1964-12-25&page=1&pageSize=20'
+    method: GET
+    headers:
+        - key: Authorization
+          value: Bearer <token>
+          description: 'Added as a part of security scheme: bearer'
+        - key: Accept
+          value: application/json
+    queryParams:
+        ageAndMaturityAsOfDate: 1964-12-25
+        page: '1'
+        pageSize: '20'
+    pathVariables:
+        - key: organizationId
+          value: c6bb1bab-2a54-41e7-9dfa-5401a78054a4
+          disabled: false
+          description: '(Required) '
+        - key: farmId
+          value: c6bb1bab-2a54-41e7-9dfa-5401a78054a4
+          disabled: false
+          description: '(Required) '
+    body:
+        type: text
+        content: ''
+response:
+    statusCode: 200
+    statusText: OK
+    headers:
+        Content-Type: application/json
+    body:
+        type: json
+        content: |-
+            {
+              "data": {
+                "report": {},
+                "metadata": {
+                  "generatedAt": "1950-02-18T19:17:01.971Z",
+                  "timeZone": "string",
+                  "dateMode": "AS_OF_DATE",
+                  "period": {},
+                  "asOfDate": "1979-12-07",
+                  "farmId": "0dd1f7d7-6a32-8f88-be03-875e1627645b",
+                  "timeGrain": "null",
+                  "dimensions": [
+                    "string",
+                    "string"
+                  ],
+                  "consistentSnapshot": false
+                }
+              }
+            }
+order: 1000
