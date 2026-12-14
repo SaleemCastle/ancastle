@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
 import type {
   FinancePerformanceReport,
   ExpensePerformanceReport,
@@ -22,6 +22,7 @@ import {
   RequirePermissions,
 } from '../authorization/require-permissions.decorator.js';
 import { FarmReportsService } from './farm-reports.service.js';
+import { reportToCsv } from './report-csv-export.js';
 
 @Controller('organizations/:organizationId/reports')
 @UseGuards(AuthGuard, AuthorizationGuard)
@@ -41,6 +42,24 @@ export class OrganizationReportsController {
     return { data: await this.reports.salesPerformance(context, query) };
   }
 
+  @Get('sales/export.csv')
+  @RequirePermissions(Permission.ORDER_READ, Permission.FULFILMENT_READ)
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="sales-performance-report.csv"',
+  )
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async salesCsv(
+    @CurrentOrganization() context: OrganizationContext,
+    @Query(new ZodValidationPipe(salesPerformanceReportQuerySchema))
+    query: SalesPerformanceReportQuery,
+  ): Promise<string> {
+    const result = await this.reports.salesPerformance(context, query);
+    return reportToCsv('sales', result.report, result.metadata);
+  }
+
   @Get('finance')
   @RequirePermissions(
     Permission.INVOICE_READ,
@@ -57,8 +76,30 @@ export class OrganizationReportsController {
     return { data: await this.reports.financePerformance(context, query) };
   }
 
+  @Get('finance/export.csv')
+  @RequirePermissions(
+    Permission.INVOICE_READ,
+    Permission.PAYMENT_READ,
+    Permission.RECEIVABLE_READ,
+  )
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="finance-performance-report.csv"',
+  )
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async financeCsv(
+    @CurrentOrganization() context: OrganizationContext,
+    @Query(new ZodValidationPipe(financePerformanceReportQuerySchema))
+    query: FinancePerformanceReportQuery,
+  ): Promise<string> {
+    const result = await this.reports.financePerformance(context, query);
+    return reportToCsv('finance', result.report, result.metadata);
+  }
+
   @Get('expenses')
-  @RequirePermissions(Permission.EXPENSE_READ)
+  @RequirePermissions(Permission.EXPENSE_READ, Permission.FARM_ACCESS_ALL)
   async expenses(
     @CurrentOrganization() context: OrganizationContext,
     @Query(new ZodValidationPipe(financePerformanceReportQuerySchema))
@@ -67,5 +108,23 @@ export class OrganizationReportsController {
     data: { report: ExpensePerformanceReport; metadata: ReportMetadata };
   }> {
     return { data: await this.reports.expensePerformance(context, query) };
+  }
+
+  @Get('expenses/export.csv')
+  @RequirePermissions(Permission.EXPENSE_READ, Permission.FARM_ACCESS_ALL)
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="expense-performance-report.csv"',
+  )
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async expensesCsv(
+    @CurrentOrganization() context: OrganizationContext,
+    @Query(new ZodValidationPipe(financePerformanceReportQuerySchema))
+    query: FinancePerformanceReportQuery,
+  ): Promise<string> {
+    const result = await this.reports.expensePerformance(context, query);
+    return reportToCsv('expenses', result.report, result.metadata);
   }
 }
