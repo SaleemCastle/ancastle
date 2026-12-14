@@ -102,8 +102,8 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
     await expect(main).toContainText('Reporting workflow customer');
     await expect(main).not.toContainText('Foreign report customer');
     await expect(
-        main.getByText('Confirmed order value', { exact: true }).locator('..'),
-    ).toContainText('JMD 24.68');
+        main.locator('article').filter({ hasText: 'Confirmed order value' }),
+    ).toContainText('JMD $24.68');
 
     const [download] = await Promise.all([
         page.waitForEvent('download'),
