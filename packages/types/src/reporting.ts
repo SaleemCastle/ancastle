@@ -276,3 +276,40 @@ export interface ExpensePerformanceReport {
     byCategory: Array<{ categoryId: string; categoryName: string; amountJmd: string }>;
     byFarm: Array<{ farmId: string; farmName: string; amountJmd: string }>;
 }
+
+export interface DeliveryPerformanceReport {
+    farmScope: 'AUTHORIZED_FARM';
+    currency: 'JMD';
+    integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING';
+    summary: {
+        runCount: string;
+        plannedRunCount: string;
+        readyRunCount: string;
+        inTransitRunCount: string;
+        completedRunCount: string;
+        partiallyCompletedRunCount: string;
+        failedRunCount: string;
+        cancelledRunCount: string;
+        terminalRunCount: string;
+        stopCount: string;
+        completedStopCount: string;
+        partiallyCompletedStopCount: string;
+        failedStopCount: string;
+        onTimeEligibleStopCount: string;
+        onTimeCompletionRate: ReportMetric;
+        attributedPostedRunCostsJmd: string;
+    };
+    byScheduledDate: Array<{
+        scheduledDate: string;
+        runCount: string;
+        completedRunCount: string;
+        partiallyCompletedRunCount: string;
+        failedRunCount: string;
+        stopCount: string;
+        completedStopCount: string;
+        partiallyCompletedStopCount: string;
+        failedStopCount: string;
+    }>;
+    costsByOccurredDate: Array<{ occurredOn: string; amountJmd: string }>;
+    costsByRun: Array<{ deliveryRunId: string; scheduledDate: string; amountJmd: string }>;
+}

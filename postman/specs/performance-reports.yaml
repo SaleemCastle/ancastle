@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
     title: Ancastle Farm Performance Reports API
     version: 1.0.0
-    description: Read-only farm inventory and flock performance reports from authoritative ledgers.
+    description: Read-only inventory, flock, delivery, sales, finance, and expense performance reports from authoritative ledgers.
 servers:
     - url: http://localhost:4000/api
 security:
@@ -547,6 +547,149 @@ paths:
                 '401': { description: Authentication required. }
                 '403': { description: Active membership and expense read permission are required. }
                 '404': { description: "Organization not found in the caller's scope." }
+    /organizations/{organizationId}/farms/{farmId}/reports/delivery:
+        parameters: *farmParameters
+        get:
+            operationId: getFarmDeliveryPerformanceReport
+            summary: Delivery performance report
+            description: Current delivery and stop outcomes by scheduled date for the authorized farm. On-time completed-stop denominator excludes partial and failed stops. Posted linked expense costs are grouped independently by expense occurredOn; shared-unallocated costs are excluded. Historical lifecycle reconstruction is unsupported.
+            parameters:
+                - name: fromDate
+                  in: query
+                  required: false
+                  schema: { type: string, format: date }
+                - name: toDate
+                  in: query
+                  required: false
+                  schema: { type: string, format: date }
+                - name: asOfDate
+                  in: query
+                  required: false
+                  schema: { type: string, format: date }
+                - name: page
+                  in: query
+                  required: false
+                  schema: { type: integer, minimum: 1, default: 1 }
+                - name: pageSize
+                  in: query
+                  required: false
+                  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+            responses:
+                '200':
+                    description: Run and stop outcome counts, on-time rate, and exact linked posted expense costs from a consistent farm-scoped snapshot.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        required: [report, metadata]
+                                        properties:
+                                            report:
+                                                type: object
+                                                required:
+                                                    [
+                                                        farmScope,
+                                                        currency,
+                                                        integrityStatus,
+                                                        summary,
+                                                        byScheduledDate,
+                                                        costsByOccurredDate,
+                                                        costsByRun,
+                                                    ]
+                                                properties:
+                                                    farmScope:
+                                                        { type: string, const: AUTHORIZED_FARM }
+                                                    currency: { type: string, const: JMD }
+                                                    integrityStatus:
+                                                        {
+                                                            type: string,
+                                                            const: HISTORICAL_PREFLIGHT_PENDING,
+                                                        }
+                                                    summary:
+                                                        type: object
+                                                        required:
+                                                            [
+                                                                runCount,
+                                                                plannedRunCount,
+                                                                readyRunCount,
+                                                                inTransitRunCount,
+                                                                completedRunCount,
+                                                                partiallyCompletedRunCount,
+                                                                failedRunCount,
+                                                                cancelledRunCount,
+                                                                terminalRunCount,
+                                                                stopCount,
+                                                                completedStopCount,
+                                                                partiallyCompletedStopCount,
+                                                                failedStopCount,
+                                                                onTimeEligibleStopCount,
+                                                                onTimeCompletionRate,
+                                                                attributedPostedRunCostsJmd,
+                                                            ]
+                                                        properties:
+                                                            runCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            terminalRunCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            stopCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            completedStopCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            partiallyCompletedStopCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            failedStopCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            onTimeEligibleStopCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            onTimeCompletionRate:
+                                                                {
+                                                                    type: object,
+                                                                    description: 'Percent of completed stops with completion timestamps, completed by their scheduled local date/time; unavailable if there are no eligible completed stops.',
+                                                                }
+                                                            attributedPostedRunCostsJmd:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+                                                                }
+                                                    byScheduledDate:
+                                                        { type: array, items: { type: object } }
+                                                    costsByOccurredDate:
+                                                        { type: array, items: { type: object } }
+                                                    costsByRun:
+                                                        { type: array, items: { type: object } }
+                                            metadata:
+                                                { $ref: '#/components/schemas/ReportMetadata' }
+                '400': { description: Invalid query. }
+                '401': { description: Authentication required. }
+                '403':
+                    {
+                        description: 'Active membership, authorized farm access, delivery read, and expense read permissions are required.',
+                    }
+                '404': { description: Organization or farm not found in the caller's scope. }
     /organizations/{organizationId}/farms/{farmId}/reports/flocks:
         parameters: *farmParameters
         get:

@@ -2,13 +2,16 @@ import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import type {
   FlockPerformanceReport,
   InventoryPerformanceReport,
+  DeliveryPerformanceReport,
   ReportMetadata,
 } from '@ancastle/types';
 import {
   flockPerformanceReportQuerySchema,
   inventoryPerformanceReportQuerySchema,
+  deliveryPerformanceReportQuerySchema,
   type FlockPerformanceReportQuery,
   type InventoryPerformanceReportQuery,
+  type DeliveryPerformanceReportQuery,
 } from '@ancastle/validation';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AuthGuard } from '../auth/auth.guard.js';
@@ -67,6 +70,24 @@ export class FarmReportsController {
       data: {
         ...(await this.reports.flockPerformance(context, farm.farmId, query)),
       },
+    };
+  }
+
+  @Get('delivery')
+  @RequirePermissions(
+    Permission.DELIVERY_DIRECTORY_READ,
+    Permission.EXPENSE_READ,
+  )
+  async delivery(
+    @CurrentOrganization() context: OrganizationContext,
+    @CurrentFarm() farm: FarmContext,
+    @Query(new ZodValidationPipe(deliveryPerformanceReportQuerySchema))
+    query: DeliveryPerformanceReportQuery,
+  ): Promise<{
+    data: { report: DeliveryPerformanceReport; metadata: ReportMetadata };
+  }> {
+    return {
+      data: await this.reports.deliveryPerformance(context, farm.farmId, query),
     };
   }
 }
