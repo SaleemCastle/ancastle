@@ -127,3 +127,26 @@ export function workspacePeriod(search: DashboardSearch, now = new Date()) {
 export function periodReport(type: ReportType): boolean {
     return type === 'sales' || type === 'finance' || type === 'expenses' || type === 'delivery';
 }
+
+export function workspaceExportHref(input: {
+    type: ReportType;
+    organizationId: string;
+    farmId: string | null;
+    page: number;
+    pageSize: number;
+    period: { fromDate: string; toDate: string } | null;
+    asOfDate: string | null;
+}): string {
+    const params = new URLSearchParams({
+        organization: input.organizationId,
+        page: String(input.page),
+        pageSize: String(input.pageSize),
+    });
+    if (input.farmId) params.set('farm', input.farmId);
+    if (input.period) {
+        params.set('fromDate', input.period.fromDate);
+        params.set('toDate', input.period.toDate);
+    }
+    if (input.asOfDate) params.set('asOfDate', input.asOfDate);
+    return `/api/report-exports/${input.type}?${params}`;
+}

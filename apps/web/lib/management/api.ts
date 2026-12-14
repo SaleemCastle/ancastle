@@ -120,6 +120,9 @@ const messages: Record<string, string> = {
     EXPENSE_PAYMENT_OVER_AMOUNT: 'The payment exceeds the remaining expense balance.',
     EXPENSE_PAYMENT_EVENT_NOT_FOUND: 'This payment event is unavailable.',
     EXPENSE_PAYMENT_ALREADY_REVERSED: 'This payment has already been reversed.',
+    REPORT_EXPORT_TOO_LARGE:
+        'The filtered report is too large to export. Narrow its filters and try again.',
+    REPORT_EXPORT_UNAVAILABLE: 'The report could not be exported.',
     EXPENSE_PROVENANCE_ALREADY_LINKED: 'This feed usage is already linked to the receipt.',
     ORDER_LINE_LIMIT_REACHED: 'This order has reached its line limit.',
     CUSTOMER_INACTIVE: 'Choose an active customer before saving this draft.',
@@ -336,6 +339,69 @@ export async function managementApi<T>(
     const result = await webSessions().withAccessToken(id, (token) =>
         fetchManagement(path, schema, token, init),
     );
+    if (result === null) redirect('/login');
+    return result;
+}
+
+/** Download a bounded CSV while keeping the session token server-side. */
+export async function managementApiDownload(path: string): Promise<Uint8Array> {
+    const id = (await cookies()).get(authConfig().cookie.name)?.value;
+    if (!id) redirect('/login');
+    const result = await webSessions().withAccessToken(id, async (token) => {
+        let response: Response;
+        try {
+            response = await fetch(new URL(path, authConfig().apiUrl), {
+                cache: 'no-store',
+                redirect: 'error',
+                signal: AbortSignal.timeout(5000),
+                headers: { Authorization: `Bearer ${token}`, Accept: 'text/csv' },
+            });
+        } catch {
+            throw new AuthUnavailableError();
+        }
+        if (response.status === 401) throw new AuthenticationRejectedError();
+        if (!response.ok) {
+            let body: unknown;
+            try {
+                body = await response.json();
+            } catch {
+                throw new AuthUnavailableError();
+            }
+            const code =
+                typeof body === 'object' &&
+                body !== null &&
+                'error' in body &&
+                typeof body.error === 'object' &&
+                body.error !== null &&
+                'code' in body.error &&
+                typeof body.error.code === 'string'
+                    ? body.error.code
+                    : 'REPORT_EXPORT_UNAVAILABLE';
+            const errorFields =
+                typeof body === 'object' &&
+                body !== null &&
+                'error' in body &&
+                typeof body.error === 'object' &&
+                body.error !== null &&
+                'fields' in body.error &&
+                typeof body.error.fields === 'object' &&
+                body.error.fields !== null
+                    ? Object.fromEntries(
+                          Object.entries(body.error.fields).flatMap(([field, values]) =>
+                              Array.isArray(values) &&
+                              values.every((value) => typeof value === 'string')
+                                  ? [[field, values as string[]]]
+                                  : [],
+                          ),
+                      )
+                    : undefined;
+            throw new ManagementApiError(code, errorFields, response.status);
+        }
+        if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/csv')) {
+            throw new AuthUnavailableError();
+        }
+        return new Uint8Array(await response.arrayBuffer());
+    });
     if (result === null) redirect('/login');
     return result;
 }

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CircleAlert, FileBarChart } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, Download, FileBarChart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 import {
@@ -12,7 +12,7 @@ import {
 } from '@ancastle/validation';
 import { formatCount, formatJmd, jmdPeriodDelta, trendBarPercent } from '@/lib/reporting/dashboard';
 import { applicationHref } from '@/lib/application/selection';
-import type { ReportOption, ReportType } from '@/lib/reporting/workspace';
+import { workspaceExportHref, type ReportOption, type ReportType } from '@/lib/reporting/workspace';
 import type { WorkspaceReportResult } from '@/lib/reporting/workspace-data';
 
 type Period = { fromDate: string; toDate: string } | null;
@@ -969,6 +969,30 @@ export function ReportWorkspace({
                     </p>
                 )}
             </header>
+
+            {selected &&
+                result?.type === selected &&
+                result.current.status === 'ready' &&
+                !filtersInvalid &&
+                !currentOption?.unavailableReason && (
+                    <div className="flex justify-end">
+                        <a
+                            href={workspaceExportHref({
+                                type: selected,
+                                organizationId,
+                                farmId,
+                                page,
+                                pageSize,
+                                period,
+                                asOfDate,
+                            })}
+                            className="inline-flex h-10 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-semibold hover:bg-muted"
+                        >
+                            <Download className="size-4" aria-hidden="true" />
+                            Download CSV
+                        </a>
+                    </div>
+                )}
 
             <nav
                 aria-label="Report navigation"

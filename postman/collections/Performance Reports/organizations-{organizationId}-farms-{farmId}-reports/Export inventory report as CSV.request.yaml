@@ -1,0 +1,32 @@
+$kind: http-request
+url: '{{baseUrl}}/organizations/{{organizationId}}/farms/{{farmId}}/reports/inventory/export.csv?page=1&pageSize=20'
+method: GET
+headers:
+    - key: Accept
+      value: text/csv
+queryParams:
+    - key: page
+      value: '1'
+    - key: pageSize
+      value: '20'
+pathVariables:
+    - key: organizationId
+      value: '{{organizationId}}'
+    - key: farmId
+      value: '{{farmId}}'
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          pm.test('Inventory CSV is a bounded farm-scoped attachment with unit metadata', () => {
+            pm.expect(pm.response.code).to.equal(200);
+            pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');
+            pm.expect(pm.response.headers.get('Content-Disposition')).to.include('.csv');
+            const csv = pm.response.text();
+            pm.expect(csv.split(/\r?\n/).length).to.be.at.most(1002);
+            pm.expect(csv).to.include('stockOnHand');
+            pm.expect(csv).to.include('time_zone');
+            pm.expect(csv).to.include('America/Jamaica');
+          });
+settings: {}
+order: 7000

@@ -4,6 +4,7 @@ import {
     periodReport,
     reportOptions,
     selectedReport,
+    workspaceExportHref,
     workspacePage,
     workspacePeriod,
 } from './workspace';
@@ -64,5 +65,25 @@ describe('report workspace filters and authorization navigation', () => {
             period: null,
             asOfDate: null,
         });
+    });
+
+    it('builds exports with the verified workspace context and selected report filters', () => {
+        const href = workspaceExportHref({
+            type: 'delivery',
+            organizationId: 'org-1',
+            farmId: 'farm-2',
+            page: 3,
+            pageSize: 50,
+            period: { fromDate: '2026-12-01', toDate: '2026-12-14' },
+            asOfDate: null,
+        });
+        const url = new URL(href, 'https://example.test');
+        expect(url.pathname).toBe('/api/report-exports/delivery');
+        expect(url.searchParams.get('organization')).toBe('org-1');
+        expect(url.searchParams.get('farm')).toBe('farm-2');
+        expect(url.searchParams.get('page')).toBe('3');
+        expect(url.searchParams.get('pageSize')).toBe('50');
+        expect(url.searchParams.get('fromDate')).toBe('2026-12-01');
+        expect(url.searchParams.get('toDate')).toBe('2026-12-14');
     });
 });
