@@ -12,6 +12,106 @@ export const flockPerformanceReportQuerySchema = paginationQuerySchema
     .extend({ ageAndMaturityAsOfDate: z.iso.date().optional() })
     .strict();
 
+export const salesPerformanceReportQuerySchema = z
+    .object({
+        fromDate: z.iso.date().optional(),
+        toDate: z.iso.date().optional(),
+        asOfDate: z.iso.date().optional(),
+        page: paginationQuerySchema.shape.page,
+        pageSize: paginationQuerySchema.shape.pageSize,
+    })
+    .strict()
+    .superRefine((value, context) => {
+        const hasFrom = value.fromDate !== undefined;
+        const hasTo = value.toDate !== undefined;
+        if (hasFrom !== hasTo) {
+            context.addIssue({
+                code: 'custom',
+                path: [hasFrom ? 'toDate' : 'fromDate'],
+                message: 'Both fromDate and toDate are required for a reporting period',
+            });
+        }
+        if (value.asOfDate && (hasFrom || hasTo)) {
+            context.addIssue({
+                code: 'custom',
+                path: ['asOfDate'],
+                message: 'asOfDate cannot be combined with a reporting period',
+            });
+        }
+        if (hasFrom && hasTo) {
+            if (value.fromDate! > value.toDate!) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['toDate'],
+                    message: 'toDate must be on or after fromDate',
+                });
+            }
+            const from = new Date(`${value.fromDate}T00:00:00Z`).getTime();
+            const to = new Date(`${value.toDate}T00:00:00Z`).getTime();
+            if ((to - from) / 86_400_000 > 365) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['toDate'],
+                    message: 'Reporting periods cannot exceed 366 calendar days',
+                });
+            }
+        }
+    });
+
+const exactDecimal = z.string().regex(/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/);
+const exactJmd = z.string().regex(/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/);
+export const salesPerformanceReportResponseSchema = z
+    .object({
+        data: z
+            .object({
+                report: z
+                    .object({
+                        fulfilmentFarmScope: z.literal('ACCESSIBLE_FARMS'),
+                        summary: z
+                            .object({
+                                confirmedOrderCount: z.string().regex(/^[0-9]+$/),
+                                cancelledOrderCount: z.string().regex(/^[0-9]+$/),
+                                confirmedOrderValueJmd: exactJmd,
+                                fulfilledValueJmd: exactJmd,
+                            })
+                            .strict(),
+                        customers: z.array(
+                            z
+                                .object({
+                                    customerId: z.uuid(),
+                                    customerCode: z.string(),
+                                    customerName: z.string(),
+                                    confirmedOrderCount: z.string().regex(/^[0-9]+$/),
+                                    confirmedOrderValueJmd: exactJmd,
+                                    fulfilledValueJmd: exactJmd,
+                                })
+                                .strict(),
+                        ),
+                        products: z.array(
+                            z
+                                .object({
+                                    productId: z.uuid(),
+                                    productCode: z.string(),
+                                    productName: z.string(),
+                                    kind: z.enum(['POULTRY', 'PRODUCE']),
+                                    unit: z.enum(INVENTORY_UNITS),
+                                    orderedQuantity: exactDecimal,
+                                    fulfilledQuantity: exactDecimal,
+                                    confirmedOrderValueJmd: exactJmd,
+                                    fulfilledValueJmd: exactJmd,
+                                })
+                                .strict(),
+                        ),
+                        customerPagination: paginationMetaSchema,
+                        productPagination: paginationMetaSchema,
+                    })
+                    .strict(),
+                metadata: reportMetadataSchema,
+            })
+            .strict(),
+    })
+    .strict();
+
 export const inventoryPerformanceReportRowSchema = z
     .object({
         item: z
@@ -120,3 +220,4 @@ export const flockPerformanceReportResponseSchema = z
 
 export type InventoryPerformanceReportQuery = z.infer<typeof inventoryPerformanceReportQuerySchema>;
 export type FlockPerformanceReportQuery = z.infer<typeof flockPerformanceReportQuerySchema>;
+export type SalesPerformanceReportQuery = z.infer<typeof salesPerformanceReportQuerySchema>;

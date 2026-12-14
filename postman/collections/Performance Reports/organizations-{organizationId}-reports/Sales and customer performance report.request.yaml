@@ -1,0 +1,36 @@
+$kind: http-request
+url: '{{baseUrl}}/organizations/{{organizationId}}/reports/sales?page=1&pageSize=20'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    - key: page
+      value: '1'
+    - key: pageSize
+      value: '20'
+pathVariables:
+    - key: organizationId
+      value: '{{organizationId}}'
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          const body = pm.response.json();
+          pm.test('Sales report separates order value from accessible-farm fulfilments', () => {
+            pm.expect(pm.response.code).to.equal(200);
+            pm.expect(body.data.report.fulfilmentFarmScope).to.equal('ACCESSIBLE_FARMS');
+            pm.expect(body.data.report.summary.confirmedOrderValueJmd).to.match(/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/);
+            pm.expect(body.data.report.summary.fulfilledValueJmd).to.match(/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/);
+            pm.expect(body.data.report.customers).to.be.an('array');
+            pm.expect(body.data.report.products).to.be.an('array');
+            pm.expect(body.data.metadata.consistentSnapshot).to.equal(true);
+          });
+          pm.test('Product quantities preserve exact decimal strings and units', () => {
+            for (const row of body.data.report.products) {
+              pm.expect(row.orderedQuantity).to.be.a('string');
+              pm.expect(row.fulfilledQuantity).to.be.a('string');
+              pm.expect(row.unit).to.be.a('string');
+            }
+          });
+settings: {}
+order: 3000

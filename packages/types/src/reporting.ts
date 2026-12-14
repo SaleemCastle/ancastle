@@ -175,3 +175,34 @@ export interface FlockPerformanceReport {
     rows: FlockWithMetricsV2[];
     pagination: PaginationMeta;
 }
+
+export interface SalesPerformanceReport {
+    fulfilmentFarmScope: 'ACCESSIBLE_FARMS';
+    summary: {
+        confirmedOrderCount: string;
+        cancelledOrderCount: string;
+        confirmedOrderValueJmd: string;
+        fulfilledValueJmd: string;
+    };
+    customers: Array<{
+        customerId: string;
+        customerCode: string;
+        customerName: string;
+        confirmedOrderCount: string;
+        confirmedOrderValueJmd: string;
+        fulfilledValueJmd: string;
+    }>;
+    products: Array<{
+        productId: string;
+        productCode: string;
+        productName: string;
+        kind: 'POULTRY' | 'PRODUCE';
+        unit: InventoryUnit;
+        orderedQuantity: string;
+        fulfilledQuantity: string;
+        confirmedOrderValueJmd: string;
+        fulfilledValueJmd: string;
+    }>;
+    customerPagination: PaginationMeta;
+    productPagination: PaginationMeta;
+}
