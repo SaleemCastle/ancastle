@@ -1,0 +1,41 @@
+$kind: http-request
+url: '{{baseUrl}}/organizations/{{organizationId}}/reports/expenses?page=1&pageSize=20'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    - key: page
+      value: '1'
+    - key: pageSize
+      value: '20'
+pathVariables:
+    - key: organizationId
+      value: '{{organizationId}}'
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          const body = pm.response.json();
+          const report = body.data.report;
+          const money = /^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/;
+          pm.test('Expense report distinguishes recognized cost and payment cash', () => {
+            pm.expect(pm.response.code).to.equal(200);
+            pm.expect(report.currency).to.equal('JMD');
+            pm.expect(report.costRecognition).to.equal('POSTED_EXPENSE_OCCURRENCE_DATE');
+            pm.expect(report.paymentBasis).to.equal('RECORDED_EXPENSE_PAYMENT_EVENTS');
+            pm.expect(report.summary.recognizedCostJmd).to.match(money);
+            pm.expect(report.summary.farmAttributedCostJmd).to.match(money);
+            pm.expect(report.summary.sharedUnallocatedCostJmd).to.match(money);
+            pm.expect(report.summary.recordedCashPaymentsJmd).to.match(money);
+            pm.expect(report.summary.undatedCashPaymentsJmd).to.match(money);
+          });
+          pm.test('Unsupported flock costing and profitability stay unavailable', () => {
+            pm.expect(report.summary.flockAttributedCost.availability).to.equal('UNAVAILABLE');
+            pm.expect(report.summary.flockAttributedCost.value).to.equal(null);
+            pm.expect(report.summary.profitability.availability).to.equal('UNAVAILABLE');
+            pm.expect(report.summary.profitability.value).to.equal(null);
+            pm.expect(report.integrityStatus).to.equal('HISTORICAL_PREFLIGHT_PENDING');
+            pm.expect(body.data.metadata.consistentSnapshot).to.equal(true);
+          });
+settings: {}
+order: 5000

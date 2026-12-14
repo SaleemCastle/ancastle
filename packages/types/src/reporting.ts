@@ -257,3 +257,22 @@ export interface FinancePerformanceReport {
     }>;
     pagination: PaginationMeta;
 }
+
+export interface ExpensePerformanceReport {
+    currency: 'JMD';
+    costRecognition: 'POSTED_EXPENSE_OCCURRENCE_DATE';
+    paymentBasis: 'RECORDED_EXPENSE_PAYMENT_EVENTS';
+    integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING';
+    summary: {
+        postedExpenseCount: string;
+        recognizedCostJmd: string;
+        farmAttributedCostJmd: string;
+        sharedUnallocatedCostJmd: string;
+        recordedCashPaymentsJmd: string;
+        undatedCashPaymentsJmd: string;
+        flockAttributedCost: ReportMetric;
+        profitability: ReportMetric;
+    };
+    byCategory: Array<{ categoryId: string; categoryName: string; amountJmd: string }>;
+    byFarm: Array<{ farmId: string; farmName: string; amountJmd: string }>;
+}
