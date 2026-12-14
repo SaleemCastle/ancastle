@@ -20,13 +20,17 @@ import { ApplicationShell } from '@/components/application/shell';
 import { SessionError } from '@/components/session-error';
 import { AuthUnavailableError } from '@/lib/auth/errors';
 import { LogoutForm } from '@/components/logout-form';
+import { ExecutiveOverview } from '@/components/dashboard/executive-overview';
+import { loadExecutiveDashboardReports } from '@/lib/reporting/dashboard-data';
+import { dashboardPeriod } from '@/lib/reporting/dashboard';
 
 export const metadata: Metadata = { title: 'Dashboard | Ancastle Farms' };
 
 async function Dashboard({ searchParams }: { searchParams: Promise<ApplicationSearch> }) {
+    const search = await searchParams;
     let context;
     try {
-        context = await requireApplicationContext(await searchParams);
+        context = await requireApplicationContext(search);
     } catch (error) {
         if (error instanceof ApplicationAccessDeniedError)
             return (
@@ -46,6 +50,16 @@ async function Dashboard({ searchParams }: { searchParams: Promise<ApplicationSe
     const current = context.current;
     const name = current?.membership.displayName ?? context.user.email.split('@')[0];
     const canReadFarms = current?.permissions.includes('farm:read') ?? false;
+    const period = dashboardPeriod(search);
+    const reports =
+        current && period.success
+            ? await loadExecutiveDashboardReports({
+                  organizationId: current.organization.id,
+                  farmId: context.farm?.id ?? null,
+                  permissions: current.permissions,
+                  period,
+              })
+            : null;
 
     return (
         <ApplicationShell
@@ -106,6 +120,93 @@ async function Dashboard({ searchParams }: { searchParams: Promise<ApplicationSe
                                 )}
                             </div>
                         </section>
+
+                        <section
+                            aria-label="Dashboard reporting filters"
+                            className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm"
+                        >
+                            <form
+                                method="get"
+                                action="/app/dashboard"
+                                className="flex flex-col gap-4 sm:flex-row sm:items-end"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="organization"
+                                    value={current.organization.id}
+                                />
+                                {context.farm && (
+                                    <input type="hidden" name="farm" value={context.farm.id} />
+                                )}
+                                <label className="grid gap-1.5 text-sm font-medium">
+                                    From date
+                                    <input
+                                        type="date"
+                                        name="fromDate"
+                                        required
+                                        defaultValue={
+                                            period.success
+                                                ? period.fromDate
+                                                : typeof search.fromDate === 'string'
+                                                  ? search.fromDate
+                                                  : ''
+                                        }
+                                        className="h-10 rounded-lg border border-input bg-background px-3"
+                                    />
+                                </label>
+                                <label className="grid gap-1.5 text-sm font-medium">
+                                    To date
+                                    <input
+                                        type="date"
+                                        name="toDate"
+                                        required
+                                        defaultValue={
+                                            period.success
+                                                ? period.toDate
+                                                : typeof search.toDate === 'string'
+                                                  ? search.toDate
+                                                  : ''
+                                        }
+                                        className="h-10 rounded-lg border border-input bg-background px-3"
+                                    />
+                                </label>
+                                <button
+                                    type="submit"
+                                    className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
+                                >
+                                    Apply dates
+                                </button>
+                                <Link
+                                    prefetch={false}
+                                    href={applicationHref(
+                                        '/app/dashboard',
+                                        current.organization.id,
+                                        context.farm?.id,
+                                    )}
+                                    className="inline-flex h-10 items-center justify-center rounded-lg border px-4 text-sm font-medium hover:bg-muted"
+                                >
+                                    Reset to 30 days
+                                </Link>
+                            </form>
+                            <p className="mt-3 text-xs text-muted-foreground">
+                                Periods use inclusive Jamaica calendar dates and cannot exceed 366
+                                days. Choose a farm in the navigation to see farm operation KPIs.
+                            </p>
+                            {!period.success && (
+                                <p role="alert" className="mt-3 text-sm text-destructive">
+                                    Enter a valid date range no longer than 366 days, with the start
+                                    on or before the end.
+                                </p>
+                            )}
+                        </section>
+                        {reports && period.success && (
+                            <ExecutiveOverview
+                                reports={reports}
+                                period={period}
+                                organizationId={current.organization.id}
+                                farmId={context.farm?.id ?? null}
+                            />
+                        )}
 
                         <section
                             aria-label="Workspace summary"
