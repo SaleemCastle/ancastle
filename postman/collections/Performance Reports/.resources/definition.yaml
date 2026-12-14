@@ -1,5 +1,5 @@
 $kind: collection
-description: Read-only farm inventory and flock performance reports from authoritative ledgers.
+description: Read-only inventory, flock, delivery, sales, finance, and expense reports with bounded CSV exports.
 variables:
     baseUrl: http://localhost:4000/api
     bearerToken: ''
