@@ -1,0 +1,38 @@
+$kind: http-request
+url: '{{baseUrl}}/organizations/{{organizationId}}/reports/finance?page=1&pageSize=20'
+method: GET
+headers:
+    Accept: application/json
+queryParams:
+    - key: page
+      value: '1'
+    - key: pageSize
+      value: '20'
+pathVariables:
+    - key: organizationId
+      value: '{{organizationId}}'
+scripts:
+    - type: afterResponse
+      language: text/javascript
+      code: |-
+          const body = pm.response.json();
+          const report = body.data.report;
+          const money = /^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/;
+          pm.test('Finance report keeps invoice revenue and verified cash distinct', () => {
+            pm.expect(pm.response.code).to.equal(200);
+            pm.expect(report.currency).to.equal('JMD');
+            pm.expect(report.cashBasis).to.equal('PAYMENT_VERIFICATION_TIMESTAMP');
+            pm.expect(report.summary.invoicedRevenueJmd).to.match(money);
+            pm.expect(report.summary.verifiedReceiptsJmd).to.match(money);
+            pm.expect(report.summary.reversedPaymentsJmd).to.match(money);
+            pm.expect(report.summary.netCashMovementJmd).to.match(money);
+          });
+          pm.test('Receivables and integrity limitations are explicit', () => {
+            pm.expect(report.summary.outstandingJmd).to.match(money);
+            pm.expect(report.summary.unappliedVerifiedCashJmd).to.match(money);
+            pm.expect(report.summary.aging.currentJmd).to.match(money);
+            pm.expect(report.integrityStatus).to.equal('HISTORICAL_PREFLIGHT_PENDING');
+            pm.expect(body.data.metadata.consistentSnapshot).to.equal(true);
+          });
+settings: {}
+order: 4000

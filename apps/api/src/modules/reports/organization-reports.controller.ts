@@ -1,7 +1,13 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import type { ReportMetadata, SalesPerformanceReport } from '@ancastle/types';
+import type {
+  FinancePerformanceReport,
+  ReportMetadata,
+  SalesPerformanceReport,
+} from '@ancastle/types';
 import {
+  financePerformanceReportQuerySchema,
   salesPerformanceReportQuerySchema,
+  type FinancePerformanceReportQuery,
   type SalesPerformanceReportQuery,
 } from '@ancastle/validation';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -32,5 +38,21 @@ export class OrganizationReportsController {
     data: { report: SalesPerformanceReport; metadata: ReportMetadata };
   }> {
     return { data: await this.reports.salesPerformance(context, query) };
+  }
+
+  @Get('finance')
+  @RequirePermissions(
+    Permission.INVOICE_READ,
+    Permission.PAYMENT_READ,
+    Permission.RECEIVABLE_READ,
+  )
+  async finance(
+    @CurrentOrganization() context: OrganizationContext,
+    @Query(new ZodValidationPipe(financePerformanceReportQuerySchema))
+    query: FinancePerformanceReportQuery,
+  ): Promise<{
+    data: { report: FinancePerformanceReport; metadata: ReportMetadata };
+  }> {
+    return { data: await this.reports.financePerformance(context, query) };
   }
 }

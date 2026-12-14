@@ -58,6 +58,8 @@ export const salesPerformanceReportQuerySchema = z
         }
     });
 
+export const financePerformanceReportQuerySchema = salesPerformanceReportQuerySchema;
+
 const exactDecimal = z.string().regex(/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/);
 const exactJmd = z.string().regex(/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/);
 export const salesPerformanceReportResponseSchema = z
@@ -104,6 +106,71 @@ export const salesPerformanceReportResponseSchema = z
                         ),
                         customerPagination: paginationMetaSchema,
                         productPagination: paginationMetaSchema,
+                    })
+                    .strict(),
+                metadata: reportMetadataSchema,
+            })
+            .strict(),
+    })
+    .strict();
+
+const financeAgingSchema = z
+    .object({
+        currentJmd: exactJmd,
+        days1To30Jmd: exactJmd,
+        days31To60Jmd: exactJmd,
+        days61To90Jmd: exactJmd,
+        over90Jmd: exactJmd,
+    })
+    .strict();
+const financeCustomerSchema = z
+    .object({
+        customerId: z.uuid(),
+        customerCode: z.string(),
+        customerName: z.string(),
+        issuedInvoiceCount: z.string().regex(/^[0-9]+$/),
+        invoicedRevenueJmd: exactJmd,
+        verifiedReceiptsJmd: exactJmd,
+        reversedPaymentsJmd: exactJmd,
+        netCashMovementJmd: exactJmd,
+        outstandingInvoiceCount: z.string().regex(/^[0-9]+$/),
+        outstandingJmd: exactJmd,
+        overdueJmd: exactJmd,
+        overAllocatedJmd: exactJmd,
+        unappliedVerifiedCashJmd: exactJmd,
+        aging: financeAgingSchema,
+    })
+    .strict();
+
+export const financePerformanceReportResponseSchema = z
+    .object({
+        data: z
+            .object({
+                report: z
+                    .object({
+                        currency: z.literal('JMD'),
+                        cashBasis: z.literal('PAYMENT_VERIFICATION_TIMESTAMP'),
+                        integrityStatus: z.literal('HISTORICAL_PREFLIGHT_PENDING'),
+                        summary: z
+                            .object({
+                                issuedInvoiceCount: z.string().regex(/^[0-9]+$/),
+                                invoicedRevenueJmd: exactJmd,
+                                verifiedReceiptCount: z.string().regex(/^[0-9]+$/),
+                                verifiedReceiptsJmd: exactJmd,
+                                reversedPaymentCount: z.string().regex(/^[0-9]+$/),
+                                reversedPaymentsJmd: exactJmd,
+                                netCashMovementJmd: exactJmd,
+                                outstandingInvoiceCount: z.string().regex(/^[0-9]+$/),
+                                outstandingJmd: exactJmd,
+                                overdueJmd: exactJmd,
+                                overAllocatedInvoiceCount: z.string().regex(/^[0-9]+$/),
+                                overAllocatedJmd: exactJmd,
+                                unappliedVerifiedCashJmd: exactJmd,
+                                aging: financeAgingSchema,
+                            })
+                            .strict(),
+                        customers: z.array(financeCustomerSchema),
+                        pagination: paginationMetaSchema,
                     })
                     .strict(),
                 metadata: reportMetadataSchema,
@@ -221,3 +288,4 @@ export const flockPerformanceReportResponseSchema = z
 export type InventoryPerformanceReportQuery = z.infer<typeof inventoryPerformanceReportQuerySchema>;
 export type FlockPerformanceReportQuery = z.infer<typeof flockPerformanceReportQuerySchema>;
 export type SalesPerformanceReportQuery = z.infer<typeof salesPerformanceReportQuerySchema>;
+export type FinancePerformanceReportQuery = z.infer<typeof financePerformanceReportQuerySchema>;

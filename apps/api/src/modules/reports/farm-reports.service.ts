@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  FinancePerformanceReport,
   FlockPerformanceReport,
   FlockWithMetricsV2,
   InventoryPerformanceReport,
@@ -7,6 +8,7 @@ import type {
   SalesPerformanceReport,
 } from '@ancastle/types';
 import type {
+  FinancePerformanceReportQuery,
   FlockApiQuery,
   SalesPerformanceReportQuery,
 } from '@ancastle/validation';
@@ -63,6 +65,30 @@ function reportMetadata(input: SalesPerformanceReportQuery): ReportMetadata {
     farmId: null,
     timeGrain: null,
     dimensions: ['CUSTOMER', 'PRODUCT'],
+    consistentSnapshot: true,
+  };
+}
+
+function financeReportMetadata(
+  input: FinancePerformanceReportQuery,
+): ReportMetadata {
+  const period =
+    input.fromDate && input.toDate
+      ? { fromDate: input.fromDate, toDate: input.toDate }
+      : null;
+  return {
+    generatedAt: new Date().toISOString(),
+    timeZone: 'America/Jamaica',
+    dateMode: period
+      ? 'PERIOD'
+      : input.asOfDate
+        ? 'AS_OF_DATE'
+        : 'CURRENT_STATE',
+    period,
+    asOfDate: input.asOfDate ?? null,
+    farmId: null,
+    timeGrain: null,
+    dimensions: ['CUSTOMER', 'AGING_BUCKET'],
     consistentSnapshot: true,
   };
 }
@@ -427,5 +453,292 @@ export class FarmReportsService {
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     return { report: result, metadata: reportMetadata(input) };
+  }
+
+  async financePerformance(
+    context: OrganizationContext,
+    input: FinancePerformanceReportQuery,
+  ): Promise<{ report: FinancePerformanceReport; metadata: ReportMetadata }> {
+    const cutoffDate = input.asOfDate ?? input.toDate ?? jamaicaDate();
+    const cutoff = Prisma.sql`((${cutoffDate}::date + 1)::timestamp AT TIME ZONE 'America/Jamaica')`;
+    const periodStart = input.fromDate
+      ? Prisma.sql`(${input.fromDate}::date::timestamp AT TIME ZONE 'America/Jamaica')`
+      : Prisma.empty;
+    const invoicePeriod = input.fromDate
+      ? Prisma.sql`AND i."issuedAt" >= ${periodStart}`
+      : Prisma.empty;
+    const eventPeriod = input.fromDate
+      ? Prisma.sql`AND e."createdAt" >= ${periodStart}`
+      : Prisma.empty;
+    const ctes = Prisma.sql`
+      WITH issued_in_flow AS (
+        SELECT i.id, i."customerId", i."grossAmount"
+        FROM "invoices" i
+        WHERE i."organizationId" = ${context.organizationId}::uuid
+          AND i.status = 'ISSUED'
+          AND i."currency" = 'JMD'
+          AND i."issuedAt" < ${cutoff}
+          ${invoicePeriod}
+      ), verified_in_flow AS (
+        SELECT p.id, p."customerId", p.amount, e."createdAt"
+        FROM "payments" p
+        JOIN "payment_lifecycle_events" e
+          ON e."organizationId" = p."organizationId" AND e."paymentId" = p.id
+          AND e.type = 'VERIFIED'
+        WHERE p."organizationId" = ${context.organizationId}::uuid
+          AND p.currency = 'JMD'
+          AND e."createdAt" < ${cutoff}
+          ${eventPeriod}
+      ), reversed_in_flow AS (
+        SELECT p.id, p."customerId", p.amount, e."createdAt"
+        FROM "payments" p
+        JOIN "payment_lifecycle_events" e
+          ON e."organizationId" = p."organizationId" AND e."paymentId" = p.id
+          AND e.type = 'REVERSED'
+        JOIN "payment_lifecycle_events" verified
+          ON verified."organizationId" = p."organizationId"
+          AND verified."paymentId" = p.id AND verified.type = 'VERIFIED'
+          AND verified."createdAt" <= e."createdAt"
+        WHERE p."organizationId" = ${context.organizationId}::uuid
+          AND p.currency = 'JMD'
+          AND e."createdAt" < ${cutoff}
+          ${eventPeriod}
+      ), verified_as_of AS (
+        SELECT p.id, p."customerId", p.amount
+        FROM "payments" p
+        JOIN "payment_lifecycle_events" verified
+          ON verified."organizationId" = p."organizationId"
+          AND verified."paymentId" = p.id AND verified.type = 'VERIFIED'
+          AND verified."createdAt" < ${cutoff}
+        WHERE p."organizationId" = ${context.organizationId}::uuid
+          AND p.currency = 'JMD'
+          AND NOT EXISTS (
+            SELECT 1 FROM "payment_lifecycle_events" reversed
+            WHERE reversed."organizationId" = p."organizationId"
+              AND reversed."paymentId" = p.id AND reversed.type = 'REVERSED'
+              AND reversed."createdAt" < ${cutoff}
+          )
+      ), allocations_as_of AS (
+        SELECT pa."invoiceId", pa."paymentId", pa."customerId",
+          SUM(pa.amount - COALESCE(pr.amount, 0)) AS amount
+        FROM "payment_allocations" pa
+        JOIN verified_as_of p
+          ON p.id = pa."paymentId" AND p."customerId" = pa."customerId"
+        LEFT JOIN "payment_allocation_reversals" pr
+          ON pr."organizationId" = pa."organizationId"
+          AND pr."paymentId" = pa."paymentId" AND pr."allocationId" = pa.id
+          AND pr."createdAt" < ${cutoff}
+        WHERE pa."organizationId" = ${context.organizationId}::uuid
+          AND pa."createdAt" < ${cutoff}
+        GROUP BY pa."invoiceId", pa."paymentId", pa."customerId"
+      ), invoice_balances AS (
+        SELECT i.id, i."customerId", i."grossAmount" AS gross, i."dueAt",
+          i."grossAmount" - COALESCE(SUM(a.amount), 0) AS outstanding,
+          GREATEST(0, (${cutoffDate}::date - i."dueAt"))::int AS days
+        FROM "invoices" i
+        LEFT JOIN allocations_as_of a
+          ON a."invoiceId" = i.id AND a."customerId" = i."customerId"
+        WHERE i."organizationId" = ${context.organizationId}::uuid
+          AND i.status = 'ISSUED' AND i.currency = 'JMD' AND i."issuedAt" < ${cutoff}
+        GROUP BY i.id
+      ), invoice_flow_by_customer AS (
+        SELECT "customerId", COUNT(*) AS invoice_count, SUM("grossAmount") AS invoiced
+        FROM issued_in_flow GROUP BY "customerId"
+      ), verified_flow_by_customer AS (
+        SELECT "customerId", COUNT(*) AS receipt_count, SUM(amount) AS receipts
+        FROM verified_in_flow GROUP BY "customerId"
+      ), reversed_flow_by_customer AS (
+        SELECT "customerId", COUNT(*) AS reversal_count, SUM(amount) AS reversals
+        FROM reversed_in_flow GROUP BY "customerId"
+      ), receivables_by_customer AS (
+        SELECT "customerId",
+          COUNT(*) FILTER (WHERE outstanding > 0) AS outstanding_count,
+          SUM(GREATEST(outstanding, 0)) AS outstanding,
+          SUM(GREATEST(-outstanding, 0)) AS over_allocated,
+          SUM(GREATEST(outstanding, 0)) FILTER (WHERE days > 0) AS overdue,
+          SUM(GREATEST(outstanding, 0)) FILTER (WHERE days = 0) AS current,
+          SUM(GREATEST(outstanding, 0)) FILTER (WHERE days BETWEEN 1 AND 30) AS days1_to_30,
+          SUM(GREATEST(outstanding, 0)) FILTER (WHERE days BETWEEN 31 AND 60) AS days31_to_60,
+          SUM(GREATEST(outstanding, 0)) FILTER (WHERE days BETWEEN 61 AND 90) AS days61_to_90,
+          SUM(GREATEST(outstanding, 0)) FILTER (WHERE days > 90) AS over90
+        FROM invoice_balances GROUP BY "customerId"
+      ), payment_balances_by_customer AS (
+        SELECT p."customerId", SUM(p.amount) AS verified,
+          SUM(p.amount - COALESCE(a.amount, 0)) AS unapplied
+        FROM verified_as_of p
+        LEFT JOIN (
+          SELECT "paymentId", SUM(amount) AS amount FROM allocations_as_of GROUP BY "paymentId"
+        ) a ON a."paymentId" = p.id
+        GROUP BY p."customerId"
+      ), customer_ids AS (
+        SELECT "customerId" FROM invoice_flow_by_customer
+        UNION SELECT "customerId" FROM verified_flow_by_customer
+        UNION SELECT "customerId" FROM reversed_flow_by_customer
+        UNION SELECT "customerId" FROM receivables_by_customer
+        UNION SELECT "customerId" FROM payment_balances_by_customer
+      )
+    `;
+
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const [summaryRows, customerRows] = await Promise.all([
+          tx.$queryRaw<
+            Array<{
+              issuedInvoiceCount: string;
+              invoicedRevenueJmd: string;
+              verifiedReceiptCount: string;
+              verifiedReceiptsJmd: string;
+              reversedPaymentCount: string;
+              reversedPaymentsJmd: string;
+              customerCount: string;
+              outstandingInvoiceCount: string;
+              outstandingJmd: string;
+              overdueJmd: string;
+              overAllocatedInvoiceCount: string;
+              overAllocatedJmd: string;
+              unappliedVerifiedCashJmd: string;
+              currentJmd: string;
+              days1To30Jmd: string;
+              days31To60Jmd: string;
+              days61To90Jmd: string;
+              over90Jmd: string;
+            }>
+          >(Prisma.sql`
+            ${ctes}
+            SELECT
+              (SELECT COUNT(*)::text FROM issued_in_flow) AS "issuedInvoiceCount",
+              ROUND(COALESCE((SELECT SUM("grossAmount") FROM issued_in_flow), 0), 2)::text AS "invoicedRevenueJmd",
+              (SELECT COUNT(*)::text FROM verified_in_flow) AS "verifiedReceiptCount",
+              ROUND(COALESCE((SELECT SUM(amount) FROM verified_in_flow), 0), 2)::text AS "verifiedReceiptsJmd",
+              (SELECT COUNT(*)::text FROM reversed_in_flow) AS "reversedPaymentCount",
+              ROUND(COALESCE((SELECT SUM(amount) FROM reversed_in_flow), 0), 2)::text AS "reversedPaymentsJmd",
+              (SELECT COUNT(*)::text FROM customer_ids) AS "customerCount",
+              (SELECT COUNT(*)::text FROM invoice_balances WHERE outstanding > 0) AS "outstandingInvoiceCount",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances), 0), 2)::text AS "outstandingJmd",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances WHERE days > 0), 0), 2)::text AS "overdueJmd",
+              (SELECT COUNT(*)::text FROM invoice_balances WHERE outstanding < 0) AS "overAllocatedInvoiceCount",
+              ROUND(COALESCE((SELECT SUM(GREATEST(-outstanding, 0)) FROM invoice_balances), 0), 2)::text AS "overAllocatedJmd",
+              ROUND(COALESCE((SELECT SUM(unapplied) FROM payment_balances_by_customer), 0), 2)::text AS "unappliedVerifiedCashJmd",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances WHERE days = 0), 0), 2)::text AS "currentJmd",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances WHERE days BETWEEN 1 AND 30), 0), 2)::text AS "days1To30Jmd",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances WHERE days BETWEEN 31 AND 60), 0), 2)::text AS "days31To60Jmd",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances WHERE days BETWEEN 61 AND 90), 0), 2)::text AS "days61To90Jmd",
+              ROUND(COALESCE((SELECT SUM(GREATEST(outstanding, 0)) FROM invoice_balances WHERE days > 90), 0), 2)::text AS "over90Jmd"
+          `),
+          tx.$queryRaw<
+            Array<{
+              totalItems: bigint | number | null;
+              customerId: string;
+              customerCode: string;
+              customerName: string;
+              issuedInvoiceCount: string;
+              invoicedRevenueJmd: string;
+              verifiedReceiptsJmd: string;
+              reversedPaymentsJmd: string;
+              outstandingInvoiceCount: string;
+              outstandingJmd: string;
+              overdueJmd: string;
+              overAllocatedJmd: string;
+              unappliedVerifiedCashJmd: string;
+              currentJmd: string;
+              days1To30Jmd: string;
+              days31To60Jmd: string;
+              days61To90Jmd: string;
+              over90Jmd: string;
+            }>
+          >(Prisma.sql`
+            ${ctes}
+            SELECT c.id AS "customerId", c.code AS "customerCode", c.name AS "customerName",
+              COALESCE(fi.invoice_count, 0)::text AS "issuedInvoiceCount",
+              ROUND(COALESCE(fi.invoiced, 0), 2)::text AS "invoicedRevenueJmd",
+              ROUND(COALESCE(vf.receipts, 0), 2)::text AS "verifiedReceiptsJmd",
+              ROUND(COALESCE(rf.reversals, 0), 2)::text AS "reversedPaymentsJmd",
+              COALESCE(rb.outstanding_count, 0)::text AS "outstandingInvoiceCount",
+              ROUND(COALESCE(rb.outstanding, 0), 2)::text AS "outstandingJmd",
+              ROUND(COALESCE(rb.overdue, 0), 2)::text AS "overdueJmd",
+              ROUND(COALESCE(rb.over_allocated, 0), 2)::text AS "overAllocatedJmd",
+              ROUND(COALESCE(pb.unapplied, 0), 2)::text AS "unappliedVerifiedCashJmd",
+              ROUND(COALESCE(rb.current, 0), 2)::text AS "currentJmd",
+              ROUND(COALESCE(rb.days1_to_30, 0), 2)::text AS "days1To30Jmd",
+              ROUND(COALESCE(rb.days31_to_60, 0), 2)::text AS "days31To60Jmd",
+              ROUND(COALESCE(rb.days61_to_90, 0), 2)::text AS "days61To90Jmd",
+              ROUND(COALESCE(rb.over90, 0), 2)::text AS "over90Jmd",
+              COUNT(*) OVER() AS "totalItems"
+            FROM customer_ids ids
+            JOIN "customers" c ON c."organizationId" = ${context.organizationId}::uuid AND c.id = ids."customerId"
+            LEFT JOIN invoice_flow_by_customer fi ON fi."customerId" = c.id
+            LEFT JOIN verified_flow_by_customer vf ON vf."customerId" = c.id
+            LEFT JOIN reversed_flow_by_customer rf ON rf."customerId" = c.id
+            LEFT JOIN receivables_by_customer rb ON rb."customerId" = c.id
+            LEFT JOIN payment_balances_by_customer pb ON pb."customerId" = c.id
+            ORDER BY fi.invoiced DESC NULLS LAST, rb.outstanding DESC NULLS LAST, c.id
+            LIMIT ${input.pageSize} OFFSET ${(input.page - 1) * input.pageSize}
+          `),
+        ]);
+        const summary = summaryRows[0]!;
+        const totalItems = Number(summary.customerCount);
+        return {
+          currency: 'JMD' as const,
+          cashBasis: 'PAYMENT_VERIFICATION_TIMESTAMP' as const,
+          integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING' as const,
+          summary: {
+            issuedInvoiceCount: summary.issuedInvoiceCount,
+            invoicedRevenueJmd: summary.invoicedRevenueJmd,
+            verifiedReceiptCount: summary.verifiedReceiptCount,
+            verifiedReceiptsJmd: summary.verifiedReceiptsJmd,
+            reversedPaymentCount: summary.reversedPaymentCount,
+            reversedPaymentsJmd: summary.reversedPaymentsJmd,
+            netCashMovementJmd: new Prisma.Decimal(summary.verifiedReceiptsJmd)
+              .minus(summary.reversedPaymentsJmd)
+              .toFixed(2),
+            outstandingInvoiceCount: summary.outstandingInvoiceCount,
+            outstandingJmd: summary.outstandingJmd,
+            overdueJmd: summary.overdueJmd,
+            overAllocatedInvoiceCount: summary.overAllocatedInvoiceCount,
+            overAllocatedJmd: summary.overAllocatedJmd,
+            unappliedVerifiedCashJmd: summary.unappliedVerifiedCashJmd,
+            aging: {
+              currentJmd: summary.currentJmd,
+              days1To30Jmd: summary.days1To30Jmd,
+              days31To60Jmd: summary.days31To60Jmd,
+              days61To90Jmd: summary.days61To90Jmd,
+              over90Jmd: summary.over90Jmd,
+            },
+          },
+          customers: customerRows.map((row) => ({
+            customerId: row.customerId,
+            customerCode: row.customerCode,
+            customerName: row.customerName,
+            issuedInvoiceCount: row.issuedInvoiceCount,
+            invoicedRevenueJmd: row.invoicedRevenueJmd,
+            verifiedReceiptsJmd: row.verifiedReceiptsJmd,
+            reversedPaymentsJmd: row.reversedPaymentsJmd,
+            netCashMovementJmd: new Prisma.Decimal(row.verifiedReceiptsJmd)
+              .minus(row.reversedPaymentsJmd)
+              .toFixed(2),
+            outstandingInvoiceCount: row.outstandingInvoiceCount,
+            outstandingJmd: row.outstandingJmd,
+            overdueJmd: row.overdueJmd,
+            overAllocatedJmd: row.overAllocatedJmd,
+            unappliedVerifiedCashJmd: row.unappliedVerifiedCashJmd,
+            aging: {
+              currentJmd: row.currentJmd,
+              days1To30Jmd: row.days1To30Jmd,
+              days31To60Jmd: row.days31To60Jmd,
+              days61To90Jmd: row.days61To90Jmd,
+              over90Jmd: row.over90Jmd,
+            },
+          })),
+          pagination: {
+            page: input.page,
+            pageSize: input.pageSize,
+            totalItems,
+            totalPages: Math.ceil(totalItems / input.pageSize),
+          },
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return { report: result, metadata: financeReportMetadata(input) };
   }
 }

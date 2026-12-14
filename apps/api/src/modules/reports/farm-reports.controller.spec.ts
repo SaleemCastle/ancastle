@@ -31,4 +31,16 @@ describe('OrganizationReportsController authorization metadata', () => {
       Permission.FULFILMENT_READ,
     ]);
   });
+
+  it('requires invoice, payment, and receivables read permissions for the finance report', () => {
+    const finance = Object.getOwnPropertyDescriptor(
+      OrganizationReportsController.prototype,
+      'finance',
+    )!.value;
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, finance)).toEqual([
+      Permission.INVOICE_READ,
+      Permission.PAYMENT_READ,
+      Permission.RECEIVABLE_READ,
+    ]);
+  });
 });
