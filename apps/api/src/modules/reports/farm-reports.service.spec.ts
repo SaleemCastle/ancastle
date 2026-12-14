@@ -2,6 +2,85 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { FarmReportsService } from './farm-reports.service.js';
 
 describe('FarmReportsService', () => {
+  it('aggregates order snapshots separately from accessible-farm fulfilments in one exact snapshot', async () => {
+    const tx = {
+      farm: { findMany: vi.fn().mockResolvedValue([{ id: 'farm-a' }]) },
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            confirmedCount: '1',
+            cancelledCount: '0',
+            confirmedValue: '100.00',
+            fulfilledValue: '50.00',
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            customerId: '00000000-0000-4000-8000-000000000001',
+            customerCode: 'CUS-1',
+            customerName: 'Customer',
+            confirmedOrderCount: '1',
+            confirmedOrderValueJmd: '100.00',
+            fulfilledValueJmd: '50.00',
+            totalItems: 1n,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            productId: '00000000-0000-4000-8000-000000000002',
+            productCode: 'PRD-1',
+            productName: 'Eggs',
+            kind: 'PRODUCE',
+            unit: 'EACH',
+            orderedQuantity: '10.000',
+            fulfilledQuantity: '5.000',
+            confirmedOrderValueJmd: '100.00',
+            fulfilledValueJmd: '50.00',
+            totalItems: 1n,
+          },
+        ]),
+    };
+    const prisma = {
+      $transaction: vi.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+    const farms = {
+      farmWhere: vi.fn().mockReturnValue({ organizationId: 'org-a' }),
+    };
+    const service = new FarmReportsService(
+      prisma as never,
+      farms as never,
+      {} as never,
+    );
+    const result = await service.salesPerformance(
+      { organizationId: 'org-a' } as never,
+      { page: 1, pageSize: 20 },
+    );
+
+    expect(result.report).toMatchObject({
+      fulfilmentFarmScope: 'ACCESSIBLE_FARMS',
+      summary: {
+        confirmedOrderCount: '1',
+        cancelledOrderCount: '0',
+        confirmedOrderValueJmd: '100.00',
+        fulfilledValueJmd: '50.00',
+      },
+      customers: [{ fulfilledValueJmd: '50.00' }],
+      products: [{ orderedQuantity: '10.000', fulfilledQuantity: '5.000' }],
+    });
+    expect(farms.farmWhere).toHaveBeenCalledWith({ organizationId: 'org-a' });
+    expect(tx.farm.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-a' },
+      select: { id: true },
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(3);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'RepeatableRead',
+    });
+  });
+
   it('distinguishes no inventory history from a known zero balance and scopes movements', async () => {
     const itemId = 'item-without-movements';
     const zeroItemId = 'item-with-zero-net-stock';
