@@ -51,7 +51,10 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
     const owner = await createWebAuthFixture();
     const farm = await owner.addFarm('Reporting workflow farm', 'REPORT-WORKFLOW');
     const customer = await owner.addCustomer('Reporting workflow customer');
-    const foreignOrganizationId = await owner.addOrganization('Reporting workflow second tenant');
+    const foreignOrganizationId = await owner.addOrganization(
+        'Reporting workflow second tenant',
+        'OWNER',
+    );
     const foreignCustomer = await owner.addCustomer('Foreign report customer', {
         organizationId: foreignOrganizationId,
     });
