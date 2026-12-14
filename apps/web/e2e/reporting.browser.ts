@@ -105,15 +105,18 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
         main.locator('article').filter({ hasText: 'Confirmed order value' }),
     ).toContainText('JMD $24.68');
 
-    const [download] = await Promise.all([
-        page.waitForEvent('download'),
-        page.getByRole('link', { name: 'Download CSV', exact: true }).click(),
+    const exportLink = page.getByRole('link', { name: 'Download CSV', exact: true });
+    const [exportResponse] = await Promise.all([
+        page.waitForResponse((response) =>
+            new URL(response.url()).pathname.endsWith('/api/report-exports/sales'),
+        ),
+        exportLink.click(),
     ]);
-    expect(download.suggestedFilename()).toBe('sales-performance-report.csv');
-    const stream = await download.createReadStream();
-    if (!stream) throw new Error('Report CSV download did not provide a readable stream.');
-    let csv = '';
-    for await (const chunk of stream) csv += chunk.toString();
+    expect(exportResponse.status()).toBe(200);
+    expect(exportResponse.headers()['content-disposition']).toContain(
+        'attachment; filename="sales-performance-report.csv"',
+    );
+    const csv = await exportResponse.text();
     expect(csv).toContain('America/Jamaica');
     expect(csv).toContain('JMD');
     expect(csv).toContain('Reporting workflow customer');
