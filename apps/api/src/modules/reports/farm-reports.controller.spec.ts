@@ -43,4 +43,14 @@ describe('OrganizationReportsController authorization metadata', () => {
       Permission.RECEIVABLE_READ,
     ]);
   });
+
+  it('requires expense read permission for the expense cost report', () => {
+    const expenses = Object.getOwnPropertyDescriptor(
+      OrganizationReportsController.prototype,
+      'expenses',
+    )!.value;
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, expenses)).toEqual([
+      Permission.EXPENSE_READ,
+    ]);
+  });
 });

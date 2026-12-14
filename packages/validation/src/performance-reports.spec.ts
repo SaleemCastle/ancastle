@@ -3,6 +3,7 @@ import {
     flockPerformanceReportQuerySchema,
     financePerformanceReportQuerySchema,
     financePerformanceReportResponseSchema,
+    expensePerformanceReportResponseSchema,
     inventoryPerformanceReportQuerySchema,
     inventoryPerformanceReportResponseSchema,
     salesPerformanceReportQuerySchema,
@@ -10,6 +11,75 @@ import {
 } from './performance-reports.js';
 
 describe('performance reporting contracts', () => {
+    it('requires exact expense totals and explicit unavailable profitability metrics', () => {
+        const response = {
+            data: {
+                report: {
+                    currency: 'JMD',
+                    costRecognition: 'POSTED_EXPENSE_OCCURRENCE_DATE',
+                    paymentBasis: 'RECORDED_EXPENSE_PAYMENT_EVENTS',
+                    integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING',
+                    summary: {
+                        postedExpenseCount: '1',
+                        recognizedCostJmd: '12.50',
+                        farmAttributedCostJmd: '12.50',
+                        sharedUnallocatedCostJmd: '0.00',
+                        recordedCashPaymentsJmd: '5.00',
+                        undatedCashPaymentsJmd: '0.00',
+                        flockAttributedCost: {
+                            key: 'flock_attributed_cost',
+                            label: 'Flock cost',
+                            unit: 'JMD',
+                            currency: 'JMD',
+                            quantityUnit: null,
+                            dateBasis: 'BUSINESS_DATE',
+                            availability: 'UNAVAILABLE',
+                            value: null,
+                            reason: 'BASIS_NOT_APPROVED',
+                        },
+                        profitability: {
+                            key: 'profitability',
+                            label: 'Profitability',
+                            unit: 'JMD',
+                            currency: 'JMD',
+                            quantityUnit: null,
+                            dateBasis: 'BUSINESS_DATE',
+                            availability: 'UNAVAILABLE',
+                            value: null,
+                            reason: 'BASIS_NOT_APPROVED',
+                        },
+                    },
+                    byCategory: [],
+                    byFarm: [],
+                },
+                metadata: {
+                    generatedAt: '2026-12-14T12:00:00.000Z',
+                    timeZone: 'America/Jamaica',
+                    dateMode: 'CURRENT_STATE',
+                    period: null,
+                    asOfDate: null,
+                    farmId: null,
+                    timeGrain: null,
+                    dimensions: ['CATEGORY', 'FARM', 'ATTRIBUTION'],
+                    consistentSnapshot: true,
+                },
+            },
+        };
+        expect(expensePerformanceReportResponseSchema.parse(response)).toEqual(response);
+        expect(
+            expensePerformanceReportResponseSchema.safeParse({
+                ...response,
+                data: {
+                    ...response.data,
+                    report: {
+                        ...response.data.report,
+                        summary: { ...response.data.report.summary, recognizedCostJmd: '12.5' },
+                    },
+                },
+            }).success,
+        ).toBe(false);
+    });
+
     it('defaults inventory pagination and rejects a farm selector outside the path scope', () => {
         expect(inventoryPerformanceReportQuerySchema.parse({})).toEqual({
             page: 1,

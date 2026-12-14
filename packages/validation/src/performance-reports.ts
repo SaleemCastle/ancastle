@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS } from '@ancastle/types';
 import { paginationMetaSchema, paginationQuerySchema } from './pagination.js';
-import { reportMetadataSchema } from './reporting.js';
+import { reportMetadataSchema, reportMetricSchema } from './reporting.js';
 import { flockWithMetricsV2Schema } from './sales-v2.js';
 
 export const inventoryPerformanceReportQuerySchema = paginationQuerySchema
@@ -171,6 +171,54 @@ export const financePerformanceReportResponseSchema = z
                             .strict(),
                         customers: z.array(financeCustomerSchema),
                         pagination: paginationMetaSchema,
+                    })
+                    .strict(),
+                metadata: reportMetadataSchema,
+            })
+            .strict(),
+    })
+    .strict();
+
+export const expensePerformanceReportResponseSchema = z
+    .object({
+        data: z
+            .object({
+                report: z
+                    .object({
+                        currency: z.literal('JMD'),
+                        costRecognition: z.literal('POSTED_EXPENSE_OCCURRENCE_DATE'),
+                        paymentBasis: z.literal('RECORDED_EXPENSE_PAYMENT_EVENTS'),
+                        integrityStatus: z.literal('HISTORICAL_PREFLIGHT_PENDING'),
+                        summary: z
+                            .object({
+                                postedExpenseCount: z.string().regex(/^[0-9]+$/),
+                                recognizedCostJmd: exactJmd,
+                                farmAttributedCostJmd: exactJmd,
+                                sharedUnallocatedCostJmd: exactJmd,
+                                recordedCashPaymentsJmd: exactJmd,
+                                undatedCashPaymentsJmd: exactJmd,
+                                flockAttributedCost: reportMetricSchema,
+                                profitability: reportMetricSchema,
+                            })
+                            .strict(),
+                        byCategory: z.array(
+                            z
+                                .object({
+                                    categoryId: z.uuid(),
+                                    categoryName: z.string().min(1),
+                                    amountJmd: exactJmd,
+                                })
+                                .strict(),
+                        ),
+                        byFarm: z.array(
+                            z
+                                .object({
+                                    farmId: z.uuid(),
+                                    farmName: z.string().min(1),
+                                    amountJmd: exactJmd,
+                                })
+                                .strict(),
+                        ),
                     })
                     .strict(),
                 metadata: reportMetadataSchema,

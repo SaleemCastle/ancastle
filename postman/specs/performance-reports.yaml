@@ -411,6 +411,142 @@ paths:
                         description: 'Active membership and invoice, payment, and receivable read permissions are required.',
                     }
                 '404': { description: "Organization not found in the caller's scope." }
+    /organizations/{organizationId}/reports/expenses:
+        parameters:
+            - name: organizationId
+              in: path
+              required: true
+              schema: { type: string, format: uuid }
+        get:
+            operationId: getOrganizationExpensePerformanceReport
+            summary: Expense and profitability report
+            description: Read-only posted expense report. Purchase expenses are recognized on occurredOn; expense payments are reported separately by supplied paymentDate, with undated payments isolated. Shared costs remain unallocated. Flock dollar cost and profitability are unavailable because no approved allocation or comparable revenue recognition basis exists. Current lifecycle state is used; historical reconstruction remains pending.
+            parameters:
+                - name: fromDate
+                  in: query
+                  required: false
+                  schema: { type: string, format: date }
+                - name: toDate
+                  in: query
+                  required: false
+                  schema: { type: string, format: date }
+                - name: asOfDate
+                  in: query
+                  required: false
+                  schema: { type: string, format: date }
+                - name: page
+                  in: query
+                  required: false
+                  schema: { type: integer, minimum: 1, default: 1 }
+                - name: pageSize
+                  in: query
+                  required: false
+                  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+            responses:
+                '200':
+                    description: Exact JMD posted expense costs, farm/category breakdowns, distinct net payment events, and explicit unavailable profitability metrics.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        required: [report, metadata]
+                                        properties:
+                                            report:
+                                                type: object
+                                                required:
+                                                    [
+                                                        currency,
+                                                        costRecognition,
+                                                        paymentBasis,
+                                                        integrityStatus,
+                                                        summary,
+                                                        byCategory,
+                                                        byFarm,
+                                                    ]
+                                                properties:
+                                                    currency: { type: string, const: JMD }
+                                                    costRecognition:
+                                                        {
+                                                            type: string,
+                                                            const: POSTED_EXPENSE_OCCURRENCE_DATE,
+                                                        }
+                                                    paymentBasis:
+                                                        {
+                                                            type: string,
+                                                            const: RECORDED_EXPENSE_PAYMENT_EVENTS,
+                                                        }
+                                                    integrityStatus:
+                                                        {
+                                                            type: string,
+                                                            const: HISTORICAL_PREFLIGHT_PENDING,
+                                                        }
+                                                    summary:
+                                                        type: object
+                                                        required:
+                                                            [
+                                                                postedExpenseCount,
+                                                                recognizedCostJmd,
+                                                                farmAttributedCostJmd,
+                                                                sharedUnallocatedCostJmd,
+                                                                recordedCashPaymentsJmd,
+                                                                undatedCashPaymentsJmd,
+                                                                flockAttributedCost,
+                                                                profitability,
+                                                            ]
+                                                        properties:
+                                                            postedExpenseCount:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^[0-9]+$',
+                                                                }
+                                                            recognizedCostJmd:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+                                                                }
+                                                            farmAttributedCostJmd:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+                                                                }
+                                                            sharedUnallocatedCostJmd:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+                                                                }
+                                                            recordedCashPaymentsJmd:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+                                                                }
+                                                            undatedCashPaymentsJmd:
+                                                                {
+                                                                    type: string,
+                                                                    pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+                                                                }
+                                                            flockAttributedCost:
+                                                                {
+                                                                    type: object,
+                                                                    description: Always unavailable because provenance does not allocate JMD cost to flocks.,
+                                                                }
+                                                            profitability:
+                                                                {
+                                                                    type: object,
+                                                                    description: Always unavailable because comparable approved revenue recognition is not established.,
+                                                                }
+                                                    byCategory:
+                                                        { type: array, items: { type: object } }
+                                                    byFarm: { type: array, items: { type: object } }
+                                            metadata:
+                                                { $ref: '#/components/schemas/ReportMetadata' }
+                '400': { description: Invalid query. }
+                '401': { description: Authentication required. }
+                '403': { description: Active membership and expense read permission are required. }
+                '404': { description: "Organization not found in the caller's scope." }
     /organizations/{organizationId}/farms/{farmId}/reports/flocks:
         parameters: *farmParameters
         get:

@@ -2,6 +2,72 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { FarmReportsService } from './farm-reports.service.js';
 
 describe('FarmReportsService', () => {
+  it('reports posted costs separately from current net expense payments and withholds unsupported profitability', async () => {
+    const tx = {
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            postedExpenseCount: '2',
+            recognizedCostJmd: '150.00',
+            farmAttributedCostJmd: '100.00',
+            sharedUnallocatedCostJmd: '50.00',
+            recordedCashPaymentsJmd: '75.00',
+            undatedCashPaymentsJmd: '10.00',
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            categoryId: 'category-a',
+            categoryName: 'Feed',
+            amountJmd: '100.00',
+          },
+        ])
+        .mockResolvedValueOnce([
+          { farmId: 'farm-a', farmName: 'Farm A', amountJmd: '100.00' },
+        ]),
+    };
+    const prisma = {
+      $transaction: vi.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+    const service = new FarmReportsService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+    const result = await service.expensePerformance(
+      { organizationId: 'org-a' } as never,
+      { fromDate: '2026-12-01', toDate: '2026-12-31', page: 1, pageSize: 20 },
+    );
+
+    expect(result.report).toMatchObject({
+      costRecognition: 'POSTED_EXPENSE_OCCURRENCE_DATE',
+      summary: {
+        recognizedCostJmd: '150.00',
+        farmAttributedCostJmd: '100.00',
+        sharedUnallocatedCostJmd: '50.00',
+        recordedCashPaymentsJmd: '75.00',
+        undatedCashPaymentsJmd: '10.00',
+        flockAttributedCost: {
+          availability: 'UNAVAILABLE',
+          value: null,
+          reason: 'BASIS_NOT_APPROVED',
+        },
+        profitability: {
+          availability: 'UNAVAILABLE',
+          value: null,
+          reason: 'BASIS_NOT_APPROVED',
+        },
+      },
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(3);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'RepeatableRead',
+    });
+  });
+
   it('aggregates order snapshots separately from accessible-farm fulfilments in one exact snapshot', async () => {
     const tx = {
       farm: { findMany: vi.fn().mockResolvedValue([{ id: 'farm-a' }]) },

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type {
   FinancePerformanceReport,
+  ExpensePerformanceReport,
   FlockPerformanceReport,
   FlockWithMetricsV2,
   InventoryPerformanceReport,
@@ -453,6 +454,134 @@ export class FarmReportsService {
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     return { report: result, metadata: reportMetadata(input) };
+  }
+
+  async expensePerformance(
+    context: OrganizationContext,
+    input: FinancePerformanceReportQuery,
+  ): Promise<{ report: ExpensePerformanceReport; metadata: ReportMetadata }> {
+    const expenseDateFilter = input.fromDate
+      ? Prisma.sql`AND e."occurredOn" >= ${input.fromDate}::date AND e."occurredOn" <= ${input.toDate}::date`
+      : input.asOfDate
+        ? Prisma.sql`AND e."occurredOn" <= ${input.asOfDate}::date`
+        : Prisma.empty;
+    const paymentDateFilter = input.fromDate
+      ? Prisma.sql`AND (pe."paymentDate" IS NULL OR (pe."paymentDate" >= ${input.fromDate}::date AND pe."paymentDate" <= ${input.toDate}::date))`
+      : input.asOfDate
+        ? Prisma.sql`AND (pe."paymentDate" IS NULL OR pe."paymentDate" <= ${input.asOfDate}::date)`
+        : Prisma.empty;
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const [summary] = await tx.$queryRaw<
+          Array<{
+            postedExpenseCount: string;
+            recognizedCostJmd: string;
+            farmAttributedCostJmd: string;
+            sharedUnallocatedCostJmd: string;
+            recordedCashPaymentsJmd: string;
+            undatedCashPaymentsJmd: string;
+          }>
+        >`
+          WITH posted AS (
+            SELECT e.id, e."categoryId", e."farmId", e.attribution, e.amount, e."occurredOn"
+            FROM "expenses" e
+            WHERE e."organizationId" = ${context.organizationId}::uuid
+              AND e.status = 'POSTED'::"ExpenseStatus"
+          ), period_expenses AS (
+            SELECT e.* FROM posted e WHERE TRUE ${expenseDateFilter}
+          ), active_payments AS (
+            SELECT pe.id, pe.amount, pe."paymentDate"
+            FROM "expense_payment_events" pe
+            JOIN posted e ON e.id = pe."expenseId"
+            WHERE pe."organizationId" = ${context.organizationId}::uuid
+              AND pe.type = 'RECORDED'::"ExpensePaymentEventType"
+              AND NOT EXISTS (
+                SELECT 1 FROM "expense_payment_events" reversal
+                WHERE reversal."organizationId" = pe."organizationId"
+                  AND reversal."expenseId" = pe."expenseId"
+                  AND reversal."reversesEventId" = pe.id
+                  AND reversal.type = 'REVERSED'::"ExpensePaymentEventType"
+              )
+              ${paymentDateFilter}
+          )
+          SELECT
+            (SELECT COUNT(*)::text FROM period_expenses) AS "postedExpenseCount",
+            ROUND(COALESCE((SELECT SUM(amount) FROM period_expenses), 0), 2)::text AS "recognizedCostJmd",
+            ROUND(COALESCE((SELECT SUM(amount) FROM period_expenses WHERE attribution = 'FARM'::"ExpenseAttribution"), 0), 2)::text AS "farmAttributedCostJmd",
+            ROUND(COALESCE((SELECT SUM(amount) FROM period_expenses WHERE attribution = 'SHARED_UNALLOCATED'::"ExpenseAttribution"), 0), 2)::text AS "sharedUnallocatedCostJmd",
+            ROUND(COALESCE((SELECT SUM(amount) FROM active_payments WHERE "paymentDate" IS NOT NULL), 0), 2)::text AS "recordedCashPaymentsJmd",
+            ROUND(COALESCE((SELECT SUM(amount) FROM active_payments WHERE "paymentDate" IS NULL), 0), 2)::text AS "undatedCashPaymentsJmd"
+        `;
+        const [byCategory, byFarm] = await Promise.all([
+          tx.$queryRaw<
+            Array<{
+              categoryId: string;
+              categoryName: string;
+              amountJmd: string;
+            }>
+          >`
+            SELECT c.id AS "categoryId", c.name AS "categoryName", SUM(e.amount)::numeric(38,2)::text AS "amountJmd"
+            FROM "expenses" e
+            JOIN "expense_categories" c ON c.id = e."categoryId" AND c."organizationId" = e."organizationId"
+            WHERE e."organizationId" = ${context.organizationId}::uuid
+              AND e.status = 'POSTED'::"ExpenseStatus" ${expenseDateFilter}
+            GROUP BY c.id, c.name ORDER BY SUM(e.amount) DESC, c.name, c.id
+          `,
+          tx.$queryRaw<
+            Array<{ farmId: string; farmName: string; amountJmd: string }>
+          >`
+            SELECT f.id AS "farmId", f.name AS "farmName", SUM(e.amount)::numeric(38,2)::text AS "amountJmd"
+            FROM "expenses" e
+            JOIN "farms" f ON f.id = e."farmId" AND f."organizationId" = e."organizationId"
+            WHERE e."organizationId" = ${context.organizationId}::uuid
+              AND e.status = 'POSTED'::"ExpenseStatus"
+              AND e.attribution = 'FARM'::"ExpenseAttribution" ${expenseDateFilter}
+            GROUP BY f.id, f.name ORDER BY SUM(e.amount) DESC, f.name, f.id
+          `,
+        ]);
+        return { summary: summary!, byCategory, byFarm };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      report: {
+        currency: 'JMD',
+        costRecognition: 'POSTED_EXPENSE_OCCURRENCE_DATE',
+        paymentBasis: 'RECORDED_EXPENSE_PAYMENT_EVENTS',
+        integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING',
+        summary: {
+          ...result.summary,
+          flockAttributedCost: {
+            key: 'flock_attributed_cost',
+            label: 'Flock-attributed cost',
+            unit: 'JMD',
+            currency: 'JMD',
+            quantityUnit: null,
+            dateBasis: 'BUSINESS_DATE',
+            availability: 'UNAVAILABLE',
+            value: null,
+            reason: 'BASIS_NOT_APPROVED',
+          },
+          profitability: {
+            key: 'profitability',
+            label: 'Profitability',
+            unit: 'JMD',
+            currency: 'JMD',
+            quantityUnit: null,
+            dateBasis: 'BUSINESS_DATE',
+            availability: 'UNAVAILABLE',
+            value: null,
+            reason: 'BASIS_NOT_APPROVED',
+          },
+        },
+        byCategory: result.byCategory,
+        byFarm: result.byFarm,
+      },
+      metadata: {
+        ...financeReportMetadata(input),
+        dimensions: ['CATEGORY', 'FARM', 'ATTRIBUTION'],
+      },
+    };
   }
 
   async financePerformance(
