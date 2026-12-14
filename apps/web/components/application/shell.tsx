@@ -19,6 +19,7 @@ import type { ApplicationOrganization } from '@ancastle/types';
 import { LogoutForm } from '@/components/logout-form';
 import { Button } from '@/components/ui/button';
 import { applicationHref } from '@/lib/application/selection';
+import { canViewAnyReport } from '@/lib/reporting/workspace';
 import { getNotificationUnreadCount } from '@/lib/notifications/api';
 import { ApplicationContextProvider, type ApplicationViewContext } from './context-provider';
 
@@ -319,6 +320,21 @@ export async function ApplicationShell({
                             >
                                 <ChartNoAxesColumn className="size-4" aria-hidden="true" />
                                 Receivables
+                            </Link>
+                        )}
+                        {current && canViewAnyReport(current.permissions) && (
+                            <Link
+                                prefetch={false}
+                                aria-current={activePath === '/app/reports' ? 'page' : undefined}
+                                href={applicationHref(
+                                    '/app/reports',
+                                    current.organization.id,
+                                    farm?.id,
+                                )}
+                                className={navigationClass('/app/reports')}
+                            >
+                                <ChartNoAxesColumn className="size-4" aria-hidden="true" />
+                                Reports
                             </Link>
                         )}
                         {current?.permissions.includes('customer:read') && (
