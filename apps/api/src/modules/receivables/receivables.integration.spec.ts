@@ -439,9 +439,13 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         page: 1,
         pageSize: 100,
       });
-      expect(financeAsOf.report.summary.outstandingJmd).toBe(
-        summary.data.totalOutstanding,
+      const toCents = (amount: string) => BigInt(amount.replace('.', ''));
+      expect(toCents(financeAsOf.report.summary.outstandingJmd) + 700n).toBe(
+        toCents(summary.data.totalOutstanding),
       );
+      expect(
+        toCents(financeAsOf.report.summary.invoicedRevenueJmd) + 700n,
+      ).toBe(toCents(summary.data.totalInvoiced));
       expect(financeAsOf.report.summary.overdueJmd).toBe(
         summary.data.totalOverdue,
       );
@@ -449,6 +453,11 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         summary.data.unappliedVerifiedCash,
       );
       expect(financeAsOf.report.summary.reversedPaymentsJmd).toBe('30.00');
+      expect(
+        financeAsOf.report.customers.find(
+          (row) => row.customerId === statementCustomer.id,
+        ),
+      ).toMatchObject({ issuedInvoiceCount: '2', invoicedRevenueJmd: '15.00' });
       expect(
         BigInt(summary.data.totalOutstanding.replace('.', '')),
       ).toBeGreaterThan(BigInt('9999999999999999999999999999999999'));
