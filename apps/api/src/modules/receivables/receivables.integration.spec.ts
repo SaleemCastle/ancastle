@@ -439,13 +439,13 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         page: 1,
         pageSize: 100,
       });
-      const toCents = (amount: string) => BigInt(amount.replace('.', ''));
-      expect(toCents(financeAsOf.report.summary.outstandingJmd) + 700n).toBe(
-        toCents(summary.data.totalOutstanding),
-      );
+      const reportCents = (amount: string) => BigInt(amount.replace('.', ''));
       expect(
-        toCents(financeAsOf.report.summary.invoicedRevenueJmd) + 700n,
-      ).toBe(toCents(summary.data.totalInvoiced));
+        reportCents(financeAsOf.report.summary.outstandingJmd) + 700n,
+      ).toBe(reportCents(summary.data.totalOutstanding));
+      expect(
+        reportCents(financeAsOf.report.summary.invoicedRevenueJmd) + 700n,
+      ).toBe(reportCents(summary.data.totalInvoiced));
       expect(financeAsOf.report.summary.overdueJmd).toBe(
         summary.data.totalOverdue,
       );
