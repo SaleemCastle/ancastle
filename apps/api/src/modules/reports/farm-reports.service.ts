@@ -2,14 +2,17 @@ import { Injectable } from '@nestjs/common';
 import type {
   FinancePerformanceReport,
   ExpensePerformanceReport,
+  DeliveryPerformanceReport,
   FlockPerformanceReport,
   FlockWithMetricsV2,
   InventoryPerformanceReport,
   ReportMetadata,
+  ReportMetric,
   SalesPerformanceReport,
 } from '@ancastle/types';
 import type {
   FinancePerformanceReportQuery,
+  DeliveryPerformanceReportQuery,
   FlockApiQuery,
   SalesPerformanceReportQuery,
 } from '@ancastle/validation';
@@ -456,6 +459,230 @@ export class FarmReportsService {
     return { report: result, metadata: reportMetadata(input) };
   }
 
+  async deliveryPerformance(
+    context: OrganizationContext,
+    farmId: string,
+    input: DeliveryPerformanceReportQuery,
+  ): Promise<{ report: DeliveryPerformanceReport; metadata: ReportMetadata }> {
+    await this.farms.resolve(context, farmId);
+    const runDateFilter = input.fromDate
+      ? Prisma.sql`AND r."scheduledDate" >= ${input.fromDate}::date AND r."scheduledDate" <= ${input.toDate}::date`
+      : input.asOfDate
+        ? Prisma.sql`AND r."scheduledDate" <= ${input.asOfDate}::date`
+        : Prisma.empty;
+    const expenseDateFilter = input.fromDate
+      ? Prisma.sql`AND e."occurredOn" >= ${input.fromDate}::date AND e."occurredOn" <= ${input.toDate}::date`
+      : input.asOfDate
+        ? Prisma.sql`AND e."occurredOn" <= ${input.asOfDate}::date`
+        : Prisma.empty;
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const [summary] = await tx.$queryRaw<Array<Record<string, string>>>`
+          WITH scoped_runs AS (
+            SELECT r.id, r."scheduledDate", r.status
+            FROM "delivery_runs" r
+            WHERE r."organizationId" = ${context.organizationId}::uuid
+              AND r."farmId" = ${farmId}::uuid ${runDateFilter}
+          ), scoped_stops AS (
+            SELECT s.id, s."deliveryRunId", s.status, r."scheduledDate", s."scheduledTime"
+            FROM "delivery_stops" s
+            JOIN scoped_runs r ON r.id = s."deliveryRunId"
+            WHERE s."organizationId" = ${context.organizationId}::uuid
+              AND s."farmId" = ${farmId}::uuid
+          )
+          SELECT
+            (SELECT COUNT(*) FROM scoped_runs)::text AS "runCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'PLANNED'::"DeliveryStatus")::text AS "plannedRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'READY'::"DeliveryStatus")::text AS "readyRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'IN_TRANSIT'::"DeliveryStatus")::text AS "inTransitRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'COMPLETED'::"DeliveryStatus")::text AS "completedRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'PARTIALLY_COMPLETED'::"DeliveryStatus")::text AS "partiallyCompletedRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'FAILED'::"DeliveryStatus")::text AS "failedRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status = 'CANCELLED'::"DeliveryStatus")::text AS "cancelledRunCount",
+            (SELECT COUNT(*) FROM scoped_runs WHERE status IN ('COMPLETED'::"DeliveryStatus", 'PARTIALLY_COMPLETED'::"DeliveryStatus", 'FAILED'::"DeliveryStatus", 'CANCELLED'::"DeliveryStatus"))::text AS "terminalRunCount",
+            (SELECT COUNT(*) FROM scoped_stops)::text AS "stopCount",
+            (SELECT COUNT(*) FROM scoped_stops WHERE status = 'COMPLETED'::"DeliveryStatus")::text AS "completedStopCount",
+            (SELECT COUNT(*) FROM scoped_stops WHERE status = 'PARTIALLY_COMPLETED'::"DeliveryStatus")::text AS "partiallyCompletedStopCount",
+            (SELECT COUNT(*) FROM scoped_stops WHERE status = 'FAILED'::"DeliveryStatus")::text AS "failedStopCount",
+            (SELECT COUNT(*) FROM scoped_stops s WHERE s.status = 'COMPLETED'::"DeliveryStatus" AND EXISTS (
+              SELECT 1 FROM "delivery_events" e
+              WHERE e."organizationId" = ${context.organizationId}::uuid
+                AND e."farmId" = ${farmId}::uuid AND e."deliveryRunId" = s."deliveryRunId"
+                AND e."deliveryStopId" = s.id AND e.action = 'COMPLETE'::"DeliveryEventAction"
+            ))::text AS "onTimeEligibleStopCount",
+            (SELECT COUNT(*) FROM scoped_stops s WHERE s.status = 'COMPLETED'::"DeliveryStatus" AND EXISTS (
+              SELECT 1 FROM "delivery_events" e
+              WHERE e."organizationId" = ${context.organizationId}::uuid
+                AND e."farmId" = ${farmId}::uuid
+                AND e."deliveryRunId" = s."deliveryRunId"
+                AND e."deliveryStopId" = s.id
+                AND e.action = 'COMPLETE'::"DeliveryEventAction"
+                AND e."createdAt" <= ((s."scheduledDate"::text || ' ' || s."scheduledTime")::timestamp AT TIME ZONE 'America/Jamaica')
+            ))::text AS "onTimeCompletedStopCount"
+        `;
+        const [byScheduledDate, costSummary, costsByOccurredDate, costsByRun] =
+          await Promise.all([
+            tx.$queryRaw<
+              Array<{
+                scheduledDate: string;
+                runCount: string;
+                completedRunCount: string;
+                partiallyCompletedRunCount: string;
+                failedRunCount: string;
+                stopCount: string;
+                completedStopCount: string;
+                partiallyCompletedStopCount: string;
+                failedStopCount: string;
+              }>
+            >`
+              WITH scoped_runs AS (
+                SELECT r.id, r."scheduledDate", r.status FROM "delivery_runs" r
+                WHERE r."organizationId" = ${context.organizationId}::uuid
+                  AND r."farmId" = ${farmId}::uuid ${runDateFilter}
+              ), run_counts AS (
+                SELECT "scheduledDate",
+                  COUNT(*) AS "runCount",
+                  COUNT(*) FILTER (WHERE status = 'COMPLETED'::"DeliveryStatus") AS "completedRunCount",
+                  COUNT(*) FILTER (WHERE status = 'PARTIALLY_COMPLETED'::"DeliveryStatus") AS "partiallyCompletedRunCount",
+                  COUNT(*) FILTER (WHERE status = 'FAILED'::"DeliveryStatus") AS "failedRunCount"
+                FROM scoped_runs GROUP BY "scheduledDate"
+              ), stop_counts AS (
+                SELECT r."scheduledDate", COUNT(s.id) AS "stopCount",
+                  COUNT(s.id) FILTER (WHERE s.status = 'COMPLETED'::"DeliveryStatus") AS "completedStopCount",
+                  COUNT(s.id) FILTER (WHERE s.status = 'PARTIALLY_COMPLETED'::"DeliveryStatus") AS "partiallyCompletedStopCount",
+                  COUNT(s.id) FILTER (WHERE s.status = 'FAILED'::"DeliveryStatus") AS "failedStopCount"
+                FROM scoped_runs r LEFT JOIN "delivery_stops" s
+                  ON s."organizationId" = ${context.organizationId}::uuid AND s."farmId" = ${farmId}::uuid AND s."deliveryRunId" = r.id
+                GROUP BY r."scheduledDate"
+              )
+              SELECT to_char(r."scheduledDate", 'YYYY-MM-DD') AS "scheduledDate",
+                r."runCount"::text, r."completedRunCount"::text, r."partiallyCompletedRunCount"::text,
+                r."failedRunCount"::text, s."stopCount"::text, s."completedStopCount"::text,
+                s."partiallyCompletedStopCount"::text, s."failedStopCount"::text
+              FROM run_counts r JOIN stop_counts s USING ("scheduledDate")
+              ORDER BY r."scheduledDate" ASC
+            `,
+            tx.$queryRaw<Array<{ amountJmd: string }>>`
+              SELECT ROUND(COALESCE(SUM(e.amount), 0), 2)::text AS "amountJmd"
+              FROM "delivery_run_expense_links" l
+              JOIN "expenses" e ON e.id = l."expenseId" AND e."organizationId" = l."organizationId" AND e."farmId" = l."farmId"
+              WHERE l."organizationId" = ${context.organizationId}::uuid AND l."farmId" = ${farmId}::uuid
+                AND e.status = 'POSTED'::"ExpenseStatus" AND e.attribution = 'FARM'::"ExpenseAttribution" ${expenseDateFilter}
+            `,
+            tx.$queryRaw<Array<{ occurredOn: string; amountJmd: string }>>`
+              SELECT to_char(e."occurredOn", 'YYYY-MM-DD') AS "occurredOn", ROUND(SUM(e.amount), 2)::text AS "amountJmd"
+              FROM "delivery_run_expense_links" l
+              JOIN "expenses" e ON e.id = l."expenseId" AND e."organizationId" = l."organizationId" AND e."farmId" = l."farmId"
+              WHERE l."organizationId" = ${context.organizationId}::uuid AND l."farmId" = ${farmId}::uuid
+                AND e.status = 'POSTED'::"ExpenseStatus" AND e.attribution = 'FARM'::"ExpenseAttribution" ${expenseDateFilter}
+              GROUP BY e."occurredOn" ORDER BY e."occurredOn" ASC
+            `,
+            tx.$queryRaw<
+              Array<{
+                deliveryRunId: string;
+                scheduledDate: string;
+                amountJmd: string;
+              }>
+            >`
+              SELECT r.id AS "deliveryRunId", to_char(r."scheduledDate", 'YYYY-MM-DD') AS "scheduledDate", ROUND(SUM(e.amount), 2)::text AS "amountJmd"
+              FROM "delivery_run_expense_links" l
+              JOIN "delivery_runs" r ON r.id = l."deliveryRunId" AND r."organizationId" = l."organizationId" AND r."farmId" = l."farmId"
+              JOIN "expenses" e ON e.id = l."expenseId" AND e."organizationId" = l."organizationId" AND e."farmId" = l."farmId"
+              WHERE l."organizationId" = ${context.organizationId}::uuid AND l."farmId" = ${farmId}::uuid
+                AND e.status = 'POSTED'::"ExpenseStatus" AND e.attribution = 'FARM'::"ExpenseAttribution" ${expenseDateFilter}
+              GROUP BY r.id, r."scheduledDate" ORDER BY r."scheduledDate", r.id
+            `,
+          ]);
+        return {
+          summary: summary!,
+          byScheduledDate,
+          costSummary: costSummary![0]!,
+          costsByOccurredDate,
+          costsByRun,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const completed = BigInt(result.summary.onTimeEligibleStopCount!);
+    const onTime = BigInt(result.summary.onTimeCompletedStopCount!);
+    const rateMetric: ReportMetric =
+      completed === 0n
+        ? {
+            key: 'on_time_completion_rate',
+            label: 'On-time completion rate',
+            unit: 'PERCENTAGE_POINTS',
+            currency: null,
+            quantityUnit: null,
+            dateBasis: 'BUSINESS_DATE',
+            availability: 'UNAVAILABLE',
+            value: null,
+            reason: 'MISSING_SOURCE_DATA',
+          }
+        : {
+            key: 'on_time_completion_rate',
+            label: 'On-time completion rate',
+            unit: 'PERCENTAGE_POINTS',
+            currency: null,
+            quantityUnit: null,
+            dateBasis: 'BUSINESS_DATE',
+            availability: 'AVAILABLE',
+            value: this.percentagePoints(onTime, completed),
+            reason: null,
+          };
+    return {
+      report: {
+        farmScope: 'AUTHORIZED_FARM',
+        currency: 'JMD',
+        integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING',
+        summary: {
+          runCount: result.summary.runCount!,
+          plannedRunCount: result.summary.plannedRunCount!,
+          readyRunCount: result.summary.readyRunCount!,
+          inTransitRunCount: result.summary.inTransitRunCount!,
+          completedRunCount: result.summary.completedRunCount!,
+          partiallyCompletedRunCount:
+            result.summary.partiallyCompletedRunCount!,
+          failedRunCount: result.summary.failedRunCount!,
+          cancelledRunCount: result.summary.cancelledRunCount!,
+          terminalRunCount: result.summary.terminalRunCount!,
+          stopCount: result.summary.stopCount!,
+          completedStopCount: result.summary.completedStopCount!,
+          partiallyCompletedStopCount:
+            result.summary.partiallyCompletedStopCount!,
+          failedStopCount: result.summary.failedStopCount!,
+          onTimeEligibleStopCount: result.summary.onTimeEligibleStopCount!,
+          onTimeCompletionRate: rateMetric,
+          attributedPostedRunCostsJmd: result.costSummary.amountJmd,
+        },
+        byScheduledDate: result.byScheduledDate,
+        costsByOccurredDate: result.costsByOccurredDate,
+        costsByRun: result.costsByRun,
+      },
+      metadata: {
+        generatedAt: new Date().toISOString(),
+        timeZone: 'America/Jamaica',
+        dateMode: input.fromDate
+          ? 'PERIOD'
+          : input.asOfDate
+            ? 'AS_OF_DATE'
+            : 'CURRENT_STATE',
+        period: input.fromDate
+          ? { fromDate: input.fromDate, toDate: input.toDate! }
+          : null,
+        asOfDate: input.asOfDate ?? null,
+        farmId,
+        timeGrain: null,
+        dimensions: ['DELIVERY_OUTCOME', 'FARM'],
+        consistentSnapshot: true,
+      },
+    };
+  }
+
+  private percentagePoints(numerator: bigint, denominator: bigint): string {
+    const scaled = (numerator * 10_000n + denominator / 2n) / denominator;
+    return `${scaled / 100n}.${String(scaled % 100n).padStart(2, '0')}`;
+  }
+
   async expensePerformance(
     context: OrganizationContext,
     input: FinancePerformanceReportQuery,
@@ -871,3 +1098,4 @@ export class FarmReportsService {
     return { report: result, metadata: financeReportMetadata(input) };
   }
 }
+

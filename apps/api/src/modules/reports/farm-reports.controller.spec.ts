@@ -3,7 +3,7 @@ import { REQUIRED_PERMISSIONS_KEY } from '../authorization/require-permissions.d
 import { Permission } from '../authorization/permissions.js';
 import { OrganizationReportsController } from './organization-reports.controller.js';
 
-const handler = (name: 'inventory' | 'flocks') =>
+const handler = (name: 'inventory' | 'flocks' | 'delivery') =>
   Object.getOwnPropertyDescriptor(FarmReportsController.prototype, name)!.value;
 
 describe('FarmReportsController authorization metadata', () => {
@@ -17,6 +17,12 @@ describe('FarmReportsController authorization metadata', () => {
     expect(
       Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler('flocks')),
     ).toEqual([Permission.FLOCK_READ]);
+  });
+
+  it('requires both delivery and expense read permissions for delivery performance reports', () => {
+    expect(
+      Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler('delivery')),
+    ).toEqual([Permission.DELIVERY_DIRECTORY_READ, Permission.EXPENSE_READ]);
   });
 });
 
@@ -54,3 +60,4 @@ describe('OrganizationReportsController authorization metadata', () => {
     ]);
   });
 });
+

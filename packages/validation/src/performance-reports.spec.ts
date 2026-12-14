@@ -4,6 +4,7 @@ import {
     financePerformanceReportQuerySchema,
     financePerformanceReportResponseSchema,
     expensePerformanceReportResponseSchema,
+    deliveryPerformanceReportResponseSchema,
     inventoryPerformanceReportQuerySchema,
     inventoryPerformanceReportResponseSchema,
     salesPerformanceReportQuerySchema,
@@ -11,6 +12,94 @@ import {
 } from './performance-reports.js';
 
 describe('performance reporting contracts', () => {
+    it('validates delivery run/stop denominators, exact costs and on-time metric availability', () => {
+        const response = {
+            data: {
+                report: {
+                    farmScope: 'AUTHORIZED_FARM',
+                    currency: 'JMD',
+                    integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING',
+                    summary: {
+                        runCount: '1',
+                        plannedRunCount: '0',
+                        readyRunCount: '0',
+                        inTransitRunCount: '0',
+                        completedRunCount: '1',
+                        partiallyCompletedRunCount: '0',
+                        failedRunCount: '0',
+                        cancelledRunCount: '0',
+                        terminalRunCount: '1',
+                        stopCount: '1',
+                        completedStopCount: '1',
+                        partiallyCompletedStopCount: '0',
+                        failedStopCount: '0',
+                        onTimeEligibleStopCount: '1',
+                        onTimeCompletionRate: {
+                            key: 'on_time_completion_rate',
+                            label: 'On-time completion rate',
+                            unit: 'PERCENTAGE_POINTS',
+                            currency: null,
+                            quantityUnit: null,
+                            dateBasis: 'BUSINESS_DATE',
+                            availability: 'AVAILABLE',
+                            value: '100.00',
+                            reason: null,
+                        },
+                        attributedPostedRunCostsJmd: '42.00',
+                    },
+                    byScheduledDate: [
+                        {
+                            scheduledDate: '2026-12-10',
+                            runCount: '1',
+                            completedRunCount: '1',
+                            partiallyCompletedRunCount: '0',
+                            failedRunCount: '0',
+                            stopCount: '1',
+                            completedStopCount: '1',
+                            partiallyCompletedStopCount: '0',
+                            failedStopCount: '0',
+                        },
+                    ],
+                    costsByOccurredDate: [{ occurredOn: '2026-12-10', amountJmd: '42.00' }],
+                    costsByRun: [
+                        {
+                            deliveryRunId: '00000000-0000-4000-8000-000000000001',
+                            scheduledDate: '2026-12-10',
+                            amountJmd: '42.00',
+                        },
+                    ],
+                },
+                metadata: {
+                    generatedAt: '2026-12-14T12:00:00.000Z',
+                    timeZone: 'America/Jamaica',
+                    dateMode: 'CURRENT_STATE',
+                    period: null,
+                    asOfDate: null,
+                    farmId: '00000000-0000-4000-8000-000000000002',
+                    timeGrain: null,
+                    dimensions: ['DELIVERY_OUTCOME', 'FARM'],
+                    consistentSnapshot: true,
+                },
+            },
+        };
+        expect(deliveryPerformanceReportResponseSchema.parse(response)).toEqual(response);
+        expect(
+            deliveryPerformanceReportResponseSchema.safeParse({
+                ...response,
+                data: {
+                    ...response.data,
+                    report: {
+                        ...response.data.report,
+                        summary: {
+                            ...response.data.report.summary,
+                            attributedPostedRunCostsJmd: '42',
+                        },
+                    },
+                },
+            }).success,
+        ).toBe(false);
+    });
+
     it('requires exact expense totals and explicit unavailable profitability metrics', () => {
         const response = {
             data: {
@@ -376,3 +465,4 @@ describe('performance reporting contracts', () => {
         ).toBe(false);
     });
 });
+

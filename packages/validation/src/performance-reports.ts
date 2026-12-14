@@ -59,6 +59,7 @@ export const salesPerformanceReportQuerySchema = z
     });
 
 export const financePerformanceReportQuerySchema = salesPerformanceReportQuerySchema;
+export const deliveryPerformanceReportQuerySchema = salesPerformanceReportQuerySchema;
 
 const exactDecimal = z.string().regex(/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/);
 const exactJmd = z.string().regex(/^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$/);
@@ -227,6 +228,70 @@ export const expensePerformanceReportResponseSchema = z
     })
     .strict();
 
+export const deliveryPerformanceReportResponseSchema = z
+    .object({
+        data: z
+            .object({
+                report: z
+                    .object({
+                        farmScope: z.literal('AUTHORIZED_FARM'),
+                        currency: z.literal('JMD'),
+                        integrityStatus: z.literal('HISTORICAL_PREFLIGHT_PENDING'),
+                        summary: z
+                            .object({
+                                runCount: z.string().regex(/^[0-9]+$/),
+                                plannedRunCount: z.string().regex(/^[0-9]+$/),
+                                readyRunCount: z.string().regex(/^[0-9]+$/),
+                                inTransitRunCount: z.string().regex(/^[0-9]+$/),
+                                completedRunCount: z.string().regex(/^[0-9]+$/),
+                                partiallyCompletedRunCount: z.string().regex(/^[0-9]+$/),
+                                failedRunCount: z.string().regex(/^[0-9]+$/),
+                                cancelledRunCount: z.string().regex(/^[0-9]+$/),
+                                terminalRunCount: z.string().regex(/^[0-9]+$/),
+                                stopCount: z.string().regex(/^[0-9]+$/),
+                                completedStopCount: z.string().regex(/^[0-9]+$/),
+                                partiallyCompletedStopCount: z.string().regex(/^[0-9]+$/),
+                                failedStopCount: z.string().regex(/^[0-9]+$/),
+                                onTimeEligibleStopCount: z.string().regex(/^[0-9]+$/),
+                                onTimeCompletionRate: reportMetricSchema,
+                                attributedPostedRunCostsJmd: exactJmd,
+                            })
+                            .strict(),
+                        byScheduledDate: z.array(
+                            z
+                                .object({
+                                    scheduledDate: z.iso.date(),
+                                    runCount: z.string().regex(/^[0-9]+$/),
+                                    completedRunCount: z.string().regex(/^[0-9]+$/),
+                                    partiallyCompletedRunCount: z.string().regex(/^[0-9]+$/),
+                                    failedRunCount: z.string().regex(/^[0-9]+$/),
+                                    stopCount: z.string().regex(/^[0-9]+$/),
+                                    completedStopCount: z.string().regex(/^[0-9]+$/),
+                                    partiallyCompletedStopCount: z.string().regex(/^[0-9]+$/),
+                                    failedStopCount: z.string().regex(/^[0-9]+$/),
+                                })
+                                .strict(),
+                        ),
+                        costsByOccurredDate: z.array(
+                            z.object({ occurredOn: z.iso.date(), amountJmd: exactJmd }).strict(),
+                        ),
+                        costsByRun: z.array(
+                            z
+                                .object({
+                                    deliveryRunId: z.uuid(),
+                                    scheduledDate: z.iso.date(),
+                                    amountJmd: exactJmd,
+                                })
+                                .strict(),
+                        ),
+                    })
+                    .strict(),
+                metadata: reportMetadataSchema,
+            })
+            .strict(),
+    })
+    .strict();
+
 export const inventoryPerformanceReportRowSchema = z
     .object({
         item: z
@@ -337,3 +402,5 @@ export type InventoryPerformanceReportQuery = z.infer<typeof inventoryPerformanc
 export type FlockPerformanceReportQuery = z.infer<typeof flockPerformanceReportQuerySchema>;
 export type SalesPerformanceReportQuery = z.infer<typeof salesPerformanceReportQuerySchema>;
 export type FinancePerformanceReportQuery = z.infer<typeof financePerformanceReportQuerySchema>;
+export type DeliveryPerformanceReportQuery = z.infer<typeof deliveryPerformanceReportQuerySchema>;
+

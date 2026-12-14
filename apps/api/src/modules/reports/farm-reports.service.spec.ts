@@ -2,6 +2,99 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { FarmReportsService } from './farm-reports.service.js';
 
 describe('FarmReportsService', () => {
+  it('reports delivery run and stop outcomes with separate occurrence-date costs in one exact snapshot', async () => {
+    const tx = {
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            runCount: '2',
+            plannedRunCount: '0',
+            readyRunCount: '0',
+            inTransitRunCount: '0',
+            completedRunCount: '1',
+            partiallyCompletedRunCount: '1',
+            failedRunCount: '0',
+            cancelledRunCount: '0',
+            terminalRunCount: '2',
+            stopCount: '3',
+            completedStopCount: '2',
+            partiallyCompletedStopCount: '1',
+            failedStopCount: '0',
+            onTimeEligibleStopCount: '2',
+            onTimeCompletedStopCount: '1',
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            scheduledDate: '2026-12-10',
+            runCount: '2',
+            completedRunCount: '1',
+            partiallyCompletedRunCount: '1',
+            failedRunCount: '0',
+            stopCount: '3',
+            completedStopCount: '2',
+            partiallyCompletedStopCount: '1',
+            failedStopCount: '0',
+          },
+        ])
+        .mockResolvedValueOnce([{ amountJmd: '20.00' }])
+        .mockResolvedValueOnce([
+          { occurredOn: '2026-12-10', amountJmd: '20.00' },
+        ])
+        .mockResolvedValueOnce([
+          {
+            deliveryRunId: '00000000-0000-4000-8000-000000000003',
+            scheduledDate: '2026-12-10',
+            amountJmd: '20.00',
+          },
+        ]),
+    };
+    const prisma = {
+      $transaction: vi.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+    const farms = { resolve: vi.fn().mockResolvedValue(undefined) };
+    const service = new FarmReportsService(
+      prisma as never,
+      farms as never,
+      {} as never,
+    );
+    const result = await service.deliveryPerformance(
+      { organizationId: 'org-a' } as never,
+      'farm-a',
+      { fromDate: '2026-12-01', toDate: '2026-12-31', page: 1, pageSize: 20 },
+    );
+
+    expect(farms.resolve).toHaveBeenCalledWith(
+      { organizationId: 'org-a' },
+      'farm-a',
+    );
+    const firstQueryArguments = tx.$queryRaw.mock.calls[0] as unknown[];
+    expect(firstQueryArguments.slice(1)).toContain('org-a');
+    expect(firstQueryArguments.slice(1)).toContain('farm-a');
+    expect(result.report.summary).toMatchObject({
+      runCount: '2',
+      terminalRunCount: '2',
+      stopCount: '3',
+      completedStopCount: '2',
+      partiallyCompletedStopCount: '1',
+      attributedPostedRunCostsJmd: '20.00',
+      onTimeCompletionRate: {
+        availability: 'AVAILABLE',
+        value: '50.00',
+        unit: 'PERCENTAGE_POINTS',
+      },
+    });
+    expect(result.report.byScheduledDate).toHaveLength(1);
+    expect(result.report.costsByRun).toHaveLength(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(5);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'RepeatableRead',
+    });
+  });
+
   it('reports posted costs separately from current net expense payments and withholds unsupported profitability', async () => {
     const tx = {
       $queryRaw: vi
@@ -359,3 +452,4 @@ describe('FarmReportsService', () => {
     expect(customerQuery.values).toContain('org-a');
   });
 });
+
