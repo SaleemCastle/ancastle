@@ -105,6 +105,11 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
         main.locator('article').filter({ hasText: 'Confirmed order value' }),
     ).toContainText('JMD $24.68');
 
+    const directCsv = await api.get(
+        `reports/sales/export.csv?fromDate=${jamaicaDate()}&toDate=${jamaicaDate()}&page=1&pageSize=20`,
+    );
+    expect(directCsv.status(), await directCsv.text()).toBe(200);
+
     const exportLink = page.getByRole('link', { name: 'Download CSV', exact: true });
     const [exportResponse] = await Promise.all([
         page.waitForResponse((response) =>
