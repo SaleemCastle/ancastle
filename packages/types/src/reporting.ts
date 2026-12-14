@@ -206,3 +206,54 @@ export interface SalesPerformanceReport {
     customerPagination: PaginationMeta;
     productPagination: PaginationMeta;
 }
+
+export interface FinancePerformanceReport {
+    currency: 'JMD';
+    cashBasis: 'PAYMENT_VERIFICATION_TIMESTAMP';
+    integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING';
+    summary: {
+        issuedInvoiceCount: string;
+        invoicedRevenueJmd: string;
+        verifiedReceiptCount: string;
+        verifiedReceiptsJmd: string;
+        reversedPaymentCount: string;
+        reversedPaymentsJmd: string;
+        netCashMovementJmd: string;
+        outstandingInvoiceCount: string;
+        outstandingJmd: string;
+        overdueJmd: string;
+        overAllocatedInvoiceCount: string;
+        overAllocatedJmd: string;
+        unappliedVerifiedCashJmd: string;
+        aging: {
+            currentJmd: string;
+            days1To30Jmd: string;
+            days31To60Jmd: string;
+            days61To90Jmd: string;
+            over90Jmd: string;
+        };
+    };
+    customers: Array<{
+        customerId: string;
+        customerCode: string;
+        customerName: string;
+        issuedInvoiceCount: string;
+        invoicedRevenueJmd: string;
+        verifiedReceiptsJmd: string;
+        reversedPaymentsJmd: string;
+        netCashMovementJmd: string;
+        outstandingInvoiceCount: string;
+        outstandingJmd: string;
+        overdueJmd: string;
+        overAllocatedJmd: string;
+        unappliedVerifiedCashJmd: string;
+        aging: {
+            currentJmd: string;
+            days1To30Jmd: string;
+            days31To60Jmd: string;
+            days61To90Jmd: string;
+            over90Jmd: string;
+        };
+    }>;
+    pagination: PaginationMeta;
+}

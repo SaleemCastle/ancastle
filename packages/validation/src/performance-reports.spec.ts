@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
     flockPerformanceReportQuerySchema,
+    financePerformanceReportQuerySchema,
+    financePerformanceReportResponseSchema,
     inventoryPerformanceReportQuerySchema,
     inventoryPerformanceReportResponseSchema,
     salesPerformanceReportQuerySchema,
@@ -52,6 +54,101 @@ describe('performance reporting contracts', () => {
         expect(salesPerformanceReportQuerySchema.parse({ asOfDate: '2026-01-02' })).toMatchObject({
             asOfDate: '2026-01-02',
         });
+    });
+
+    it('uses the same bounded date scopes for finance reports', () => {
+        expect(financePerformanceReportQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+        expect(
+            financePerformanceReportQuerySchema.safeParse({
+                fromDate: '2026-01-01',
+                toDate: '2026-01-02',
+                asOfDate: '2026-01-02',
+            }).success,
+        ).toBe(false);
+        expect(
+            financePerformanceReportQuerySchema.safeParse({
+                fromDate: '2026-01-03',
+                toDate: '2026-01-02',
+            }).success,
+        ).toBe(false);
+    });
+
+    it('requires exact JMD values and explicit historical integrity status', () => {
+        const amount = {
+            issuedInvoiceCount: '1',
+            invoicedRevenueJmd: '100.00',
+            verifiedReceiptCount: '1',
+            verifiedReceiptsJmd: '25.00',
+            reversedPaymentCount: '0',
+            reversedPaymentsJmd: '0.00',
+            netCashMovementJmd: '25.00',
+            outstandingInvoiceCount: '1',
+            outstandingJmd: '75.00',
+            overdueJmd: '0.00',
+            overAllocatedInvoiceCount: '0',
+            overAllocatedJmd: '0.00',
+            unappliedVerifiedCashJmd: '0.00',
+            aging: {
+                currentJmd: '75.00',
+                days1To30Jmd: '0.00',
+                days31To60Jmd: '0.00',
+                days61To90Jmd: '0.00',
+                over90Jmd: '0.00',
+            },
+        };
+        const response = {
+            data: {
+                report: {
+                    currency: 'JMD',
+                    cashBasis: 'PAYMENT_VERIFICATION_TIMESTAMP',
+                    integrityStatus: 'HISTORICAL_PREFLIGHT_PENDING',
+                    summary: amount,
+                    customers: [
+                        {
+                            customerId: '00000000-0000-4000-8000-000000000001',
+                            customerCode: 'CUS-1',
+                            customerName: 'Customer',
+                            issuedInvoiceCount: '1',
+                            invoicedRevenueJmd: '100.00',
+                            verifiedReceiptsJmd: '25.00',
+                            reversedPaymentsJmd: '0.00',
+                            netCashMovementJmd: '25.00',
+                            outstandingInvoiceCount: '1',
+                            outstandingJmd: '75.00',
+                            overdueJmd: '0.00',
+                            overAllocatedJmd: '0.00',
+                            unappliedVerifiedCashJmd: '0.00',
+                            aging: amount.aging,
+                        },
+                    ],
+                    pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+                },
+                metadata: {
+                    generatedAt: '2026-12-13T12:00:00.000Z',
+                    timeZone: 'America/Jamaica',
+                    dateMode: 'CURRENT_STATE',
+                    period: null,
+                    asOfDate: null,
+                    farmId: null,
+                    timeGrain: null,
+                    dimensions: ['CUSTOMER', 'AGING_BUCKET'],
+                    consistentSnapshot: true,
+                },
+            },
+        };
+        expect(financePerformanceReportResponseSchema.parse(response)).toEqual(response);
+        expect(
+            financePerformanceReportResponseSchema.safeParse({
+                ...response,
+                data: {
+                    ...response.data,
+                    report: {
+                        ...response.data.report,
+                        summary: { ...amount, outstandingJmd: '75' },
+                    },
+                },
+            }).success,
+        ).toBe(false);
     });
 
     it('requires exact JMD strings and explicit accessible-farm fulfilment scope', () => {

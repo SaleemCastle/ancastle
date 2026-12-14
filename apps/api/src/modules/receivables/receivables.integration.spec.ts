@@ -4,6 +4,7 @@ import { AuthorizationService } from '../authorization/authorization.service.js'
 import { OrganizationContext } from '../authorization/organization-context.js';
 import { ReceivablesService } from './receivables.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { FarmReportsService } from '../reports/farm-reports.service.js';
 
 describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
   it('derives outstanding, unapplied cash and historical statement cutoffs from ledger events', async () => {
@@ -351,6 +352,38 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
         cashOnlyCustomer.id,
       );
 
+      const financeReport = await new FarmReportsService(
+        database.prisma,
+        {} as never,
+        {} as never,
+      ).financePerformance(context, {
+        fromDate: '2026-11-11',
+        toDate: '2026-11-11',
+        page: 1,
+        pageSize: 100,
+      });
+      expect(financeReport.report.summary).toMatchObject({
+        issuedInvoiceCount: '0',
+        invoicedRevenueJmd: '0.00',
+        verifiedReceiptCount: '1',
+        verifiedReceiptsJmd: '25.00',
+        reversedPaymentCount: '0',
+        reversedPaymentsJmd: '0.00',
+        netCashMovementJmd: '25.00',
+      });
+      expect(financeReport.report.customers).toContainEqual(
+        expect.objectContaining({
+          customerId: customer.id,
+          verifiedReceiptsJmd: '25.00',
+          unappliedVerifiedCashJmd: '25.00',
+        }),
+      );
+      expect(financeReport.metadata).toMatchObject({
+        dateMode: 'PERIOD',
+        period: { fromDate: '2026-11-11', toDate: '2026-11-11' },
+        consistentSnapshot: true,
+      });
+
       const balances = await service.listInvoices(context, {
         page: 1,
         pageSize: 100,
@@ -397,6 +430,34 @@ describe('M6-06 receivables and customer statements (PostgreSQL)', () => {
       expect(summary.data.totalOutstanding).toMatch(/^\d+\.\d{2}$/);
       expect(summary.data.totalOverdue).toMatch(/^\d+\.\d{2}$/);
       expect(summary.data.unappliedVerifiedCash).toBe('64.00');
+      const financeAsOf = await new FarmReportsService(
+        database.prisma,
+        {} as never,
+        {} as never,
+      ).financePerformance(context, {
+        asOfDate: '2026-11-30',
+        page: 1,
+        pageSize: 100,
+      });
+      const reportCents = (amount: string) => BigInt(amount.replace('.', ''));
+      expect(
+        reportCents(financeAsOf.report.summary.outstandingJmd) + 700n,
+      ).toBe(reportCents(summary.data.totalOutstanding));
+      expect(
+        reportCents(financeAsOf.report.summary.invoicedRevenueJmd) + 700n,
+      ).toBe(reportCents(summary.data.totalInvoiced));
+      expect(financeAsOf.report.summary.overdueJmd).toBe(
+        summary.data.totalOverdue,
+      );
+      expect(financeAsOf.report.summary.unappliedVerifiedCashJmd).toBe(
+        summary.data.unappliedVerifiedCash,
+      );
+      expect(financeAsOf.report.summary.reversedPaymentsJmd).toBe('30.00');
+      expect(
+        financeAsOf.report.customers.find(
+          (row) => row.customerId === statementCustomer.id,
+        ),
+      ).toMatchObject({ issuedInvoiceCount: '2', invoicedRevenueJmd: '15.00' });
       expect(
         BigInt(summary.data.totalOutstanding.replace('.', '')),
       ).toBeGreaterThan(BigInt('9999999999999999999999999999999999'));

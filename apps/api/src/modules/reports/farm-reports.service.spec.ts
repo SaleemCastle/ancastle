@@ -215,4 +215,81 @@ describe('FarmReportsService', () => {
       consistentSnapshot: true,
     });
   });
+
+  it('returns exact finance totals from a tenant-scoped historical snapshot', async () => {
+    const tx = {
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            issuedInvoiceCount: '1',
+            invoicedRevenueJmd: '100.00',
+            verifiedReceiptCount: '1',
+            verifiedReceiptsJmd: '25.00',
+            reversedPaymentCount: '0',
+            reversedPaymentsJmd: '0.00',
+            customerCount: '21',
+            outstandingInvoiceCount: '1',
+            outstandingJmd: '75.00',
+            overdueJmd: '0.00',
+            overAllocatedInvoiceCount: '0',
+            overAllocatedJmd: '0.00',
+            unappliedVerifiedCashJmd: '0.00',
+            currentJmd: '75.00',
+            days1To30Jmd: '0.00',
+            days31To60Jmd: '0.00',
+            days61To90Jmd: '0.00',
+            over90Jmd: '0.00',
+          },
+        ])
+        .mockResolvedValueOnce([]),
+    };
+    const prisma = {
+      $transaction: vi.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+    const service = new FarmReportsService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await service.financePerformance(
+      { organizationId: 'org-a' } as never,
+      { asOfDate: '2026-11-30', page: 3, pageSize: 20 },
+    );
+
+    expect(result.report.summary).toMatchObject({
+      invoicedRevenueJmd: '100.00',
+      verifiedReceiptsJmd: '25.00',
+      reversedPaymentsJmd: '0.00',
+      netCashMovementJmd: '25.00',
+      outstandingJmd: '75.00',
+      unappliedVerifiedCashJmd: '0.00',
+      aging: { currentJmd: '75.00', over90Jmd: '0.00' },
+    });
+    expect(result.report.pagination).toEqual({
+      page: 3,
+      pageSize: 20,
+      totalItems: 21,
+      totalPages: 2,
+    });
+    expect(result.report.integrityStatus).toBe('HISTORICAL_PREFLIGHT_PENDING');
+    expect(result.metadata).toMatchObject({
+      dateMode: 'AS_OF_DATE',
+      asOfDate: '2026-11-30',
+      timeZone: 'America/Jamaica',
+      consistentSnapshot: true,
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'RepeatableRead',
+    });
+    const query = tx.$queryRaw.mock.calls[0]![0] as Prisma.Sql;
+    expect(query.values).toContain('org-a');
+    expect(query.values).toContain('2026-11-30');
+    const customerQuery = tx.$queryRaw.mock.calls[1]![0] as Prisma.Sql;
+    expect(customerQuery.values).toContain('org-a');
+  });
 });
