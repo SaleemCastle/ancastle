@@ -115,7 +115,8 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
     let csv = '';
     for await (const chunk of stream) csv += chunk.toString();
     expect(csv).toContain('America/Jamaica');
-    expect(csv).toContain('JMD');
+    expect(csv).toContain('confirmedOrderValueJmd');
+    expect(csv).toContain('24.68');
     expect(csv).toContain('Reporting workflow customer');
     expect(csv).not.toContain('Foreign report customer');
 });
