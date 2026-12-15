@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportMetadata } from '@ancastle/types';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
-import { REPORT_CSV_MAX_RECORDS, reportToCsv } from './report-csv-export.js';
+import {
+  REPORT_CSV_MAX_BYTES,
+  REPORT_CSV_MAX_RECORDS,
+  reportToCsv,
+} from './report-csv-export.js';
 
 const metadata: ReportMetadata = {
   generatedAt: '2026-12-14T12:00:00.000Z',
@@ -79,6 +83,24 @@ describe('reportToCsv', () => {
     expect(caught).toBeInstanceOf(BusinessException);
     if (!(caught instanceof BusinessException))
       throw new Error('Expected export size rejection');
+    expect(caught.code).toBe('REPORT_EXPORT_TOO_LARGE');
+    expect(caught.getStatus()).toBe(413);
+  });
+
+  it('rejects a single row whose escaped UTF-8 output exceeds the byte limit', () => {
+    let caught: unknown;
+    try {
+      reportToCsv(
+        'sales',
+        { customers: [{ customerName: 'x'.repeat(REPORT_CSV_MAX_BYTES) }] },
+        metadata,
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(BusinessException);
+    if (!(caught instanceof BusinessException))
+      throw new Error('Expected byte-limit rejection');
     expect(caught.code).toBe('REPORT_EXPORT_TOO_LARGE');
     expect(caught.getStatus()).toBe(413);
   });
