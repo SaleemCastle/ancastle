@@ -140,7 +140,8 @@ const server = createServer(async (request, response) => {
             response.destroy();
             return;
         }
-        response.writeHead(upstream.status, { 'Content-Type': 'application/json' });
+        const contentType = upstream.headers.get('content-type');
+        response.writeHead(upstream.status, contentType ? { 'Content-Type': contentType } : {});
         response.end(upstreamBody);
     } catch {
         response.writeHead(502);

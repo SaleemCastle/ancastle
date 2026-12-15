@@ -105,27 +105,6 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
         main.locator('article').filter({ hasText: 'Confirmed order value' }),
     ).toContainText('JMD $24.68');
 
-    const directCsv = await api.get(
-        `reports/sales/export.csv?fromDate=${jamaicaDate()}&toDate=${jamaicaDate()}&page=1&pageSize=20`,
-    );
-    expect(directCsv.status(), await directCsv.text()).toBe(200);
-
-    const proxyOrigin = process.env.ANCASTLE_E2E_PROXY_ORIGIN;
-    if (!proxyOrigin) throw new Error('Reporting browser workflow requires its auth proxy.');
-    const proxyLogin = await request.post(apiOrigin + '/api/auth/login', {
-        data: { email: owner.email, password: owner.password },
-    });
-    expect(proxyLogin.ok()).toBe(true);
-    const proxyCsv = await request.get(
-        `${proxyOrigin}/api/organizations/${owner.organizationId}/reports/sales/export.csv?fromDate=${jamaicaDate()}&toDate=${jamaicaDate()}&page=1&pageSize=20`,
-        {
-            headers: {
-                Authorization: 'Bearer ' + (await proxyLogin.json()).accessToken,
-            },
-        },
-    );
-    expect(proxyCsv.status(), await proxyCsv.text()).toBe(200);
-
     const exportLink = page.getByRole('link', { name: 'Download CSV', exact: true });
     const [exportResponse] = await Promise.all([
         page.waitForResponse((response) =>
