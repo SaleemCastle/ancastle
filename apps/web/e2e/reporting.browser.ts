@@ -110,7 +110,6 @@ test('reconciles a real sales report and CSV to tenant-scoped confirmed orders',
     );
     expect(directCsv.status(), await directCsv.text()).toBe(200);
 
-    const apiOrigin = process.env.ANCASTLE_E2E_API_ORIGIN ?? 'http://127.0.0.1:4310';
     const proxyOrigin = process.env.ANCASTLE_E2E_PROXY_ORIGIN;
     if (!proxyOrigin) throw new Error('Reporting browser workflow requires its auth proxy.');
     const proxyLogin = await request.post(apiOrigin + '/api/auth/login', {
